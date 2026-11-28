@@ -50,32 +50,33 @@ const historySchema = z.object({
   nextCursor: z.number().nullable(),
 });
 const analysisHistory = z.object({
+  mode:z.enum(["disabled","simulation","openai"]).optional(),
   data: z.array(z.object({
     operation: z.uuid(), revision: z.number().int().positive(), created_at: z.string(),
-    model: z.string(), outcome: z.enum(["completed", "invalid", "timeout", "unavailable"]),
-    result: qualificationSchema.extend({analysePar: z.enum(["simulation","regles"])}),
+    model: z.string(), prompt_version:z.string().optional(), outcome: z.enum(["completed", "invalid", "timeout", "unavailable"]),
+    result: qualificationSchema.extend({analysePar: z.enum(["simulation","regles","ia"])}),
   })),
   nextCursor: z.number().nullable(),
 });
 const fallbackReason = {
-  invalid: "réponse invalide", timeout: "délai dépassé", unavailable: "simulateur indisponible",
+  invalid: "réponse invalide", timeout: "délai dépassé", unavailable: "fournisseur indisponible",
 };
-function SimulatedQualifications({ id }: { id: string }) {
+function AIQualifications({ id }: { id: string }) {
   const path = "/api/quote-requests/" + id + "/ai-analysis";
   const [before, setBefore] = useState(0);
   const page = usePage(path + (before ? "?before=" + before : ""), analysisHistory);
   return (
-    <section className="panel client-panel" aria-label="Qualification IA simulée">
-      <h2>Qualification IA simulée</h2>
-      <Action title="Analyser en simulation" path={path} operation onResult={() => {
+    <section className="panel client-panel" aria-label="Qualification IA">
+      <h2>Qualification IA</h2>
+      {page.data && page.data.mode !== "disabled" && <Action title={page.data.mode === "openai" ? "Analyser avec OpenAI" : "Analyser en simulation"} path={path} operation onResult={() => {
         setBefore(0);
         page.refresh();
-      }} />
+      }} />}
       {!page.data ? <Waiting error={page.error} /> : <>
-        {page.data.data.length === 0 && <p>Aucune analyse simulée enregistrée.</p>}
+        {page.data.data.length === 0 && <p>Aucune analyse enregistrée.</p>}
         {page.data.data.map(q => <article className="client-entry" key={q.operation}>
-          <h3>{q.outcome === "completed" ? "Simulation" : "Repli sur les règles J6"} · Révision {q.revision}</h3>
-          <p>{dateLabel(q.created_at)} · Modèle simulé · {q.model}</p>
+          <h3>{q.outcome !== "completed" ? "Repli sur les règles J6" : q.result.analysePar === "ia" ? "OpenAI" : "Simulation"} · Révision {q.revision}</h3>
+          <p>{dateLabel(q.created_at)} · {q.prompt_version === "qualification-openai-v1" ? "OpenAI" : "Modèle simulé"} · {q.model}</p>
           {q.outcome !== "completed" && <p>Motif du repli · {fallbackReason[q.outcome]}</p>}
           <p><strong>Priorité {label(q.result.priorite).toLowerCase()}</strong> · {q.result.motif}</p>
           <p>Informations manquantes · {q.result.informationsManquantes.join(", ") || "Aucune"}</p>
@@ -97,7 +98,7 @@ export function Qualifications({ id }: { id: string }) {
   );
   return (
     <>
-    <SimulatedQualifications key={id} id={id} />
+    <AIQualifications key={id} id={id} />
     <section className="panel client-panel">
       <h2>Qualification par règles</h2>
       <Action

@@ -16,7 +16,7 @@ before(async () => {
   await db.exec(`create schema daxenvo_private; create role anon; create role authenticated; create role service_role;
     create schema auth; create table auth.users(id uuid primary key);
     create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.actor',true),'')::uuid$$;`);
-  for(const file of ['001_company_foundation','002_company_permissions','007_ai_usage_limits','008_ai_qualification_history']){
+  for(const file of ['001_company_foundation','002_company_permissions','007_ai_usage_limits','008_ai_qualification_history','009_openai_qualification_metering']){
     await db.exec(await readFile(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
   }
   await db.query('insert into auth.users values ($1)',[actor]);
@@ -196,4 +196,58 @@ test('J12-2 settlement waits for a concurrent source update and records no stale
     await Promise.allSettled([pending]);
     await Promise.all([writer.end(),analyzer.end()]);
   }
+});
+
+async function reserveReal(op) {
+  return (await db.query('select daxenvo_private.ai_reserve_openai($1,$2,$3,100) v',[op,target,source])).rows[0].v;
+}
+async function enableReal(){
+  await db.exec("reset role; update daxenvo_private.ai_policy set model='gpt-5.4-mini-2026-03-17',openai_enabled=true,input_rate=1,output_rate=5");
+  await gateway();
+}
+async function finishReal(op,state,input,output,cached){
+  const result={priorite:'moyenne',motif:'Fixture',actionRecommandee:'Revue',informationsManquantes:[],
+    analysePar:state==='completed'?'ia':'regles',requiresHumanReview:true};
+  return (await db.query('select daxenvo_private.ai_finish_openai($1,$2,$3,$4,$5,$6::text::jsonb,$7) v',
+    [op,target,state,input,output,JSON.stringify(result),cached])).rows[0].v;
+}
+test('OpenAI requires a tenant opt-in, funded policy and real history-aware settlement',async()=>{
+  const op=randomUUID();
+  await gateway();assert.equal(await reserveReal(op),'NOT_CONFIGURED');
+  await enableReal();
+  await db.exec('reset role;update daxenvo_private.ai_policy set output_rate=4');await gateway();
+  assert.equal(await reserveReal(op),'NOT_CONFIGURED');
+  await enableReal();const grant=await reserveReal(op);assert.ok(grant.trace);
+  assert.equal(await finish(op,'completed',20,10),'NOT_FOUND');
+  assert.equal(await finishReal(op,'completed',20,10,8),'completed');
+  assert.deepEqual(await reserveReal(op),{duplicate:'completed'});
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select charge::int,provider,cached_input from daxenvo_private.ai_attempt')).rows,
+    [{charge:55,provider:'openai',cached_input:8}]);
+  assert.deepEqual((await db.query('select provider,prompt_version,revision from public.request_ai_qualifications')).rows,
+    [{provider:'openai',prompt_version:'qualification-openai-v1',revision:1}]);
+});
+test('OpenAI uncertainty retains the reservation until a scoped, one-time operator reconciliation',async()=>{
+  const op=randomUUID();await enableReal();
+  const {trace}=await reserveReal(op);
+  assert.equal(await finishReal(op,'timeout',null,null,0),'timeout');
+  const reconcile='select daxenvo_private.ai_reconcile_openai($1,$2,$3,20,8,10)';
+  assert.equal((await db.query("select has_function_privilege(current_user,'daxenvo_private.ai_reconcile_openai(uuid,uuid,uuid,int,int,int)','execute') allowed")).rows[0].allowed,false);
+  await db.exec('reset role');
+  assert.equal((await db.query('select charge=reserved_cost held from daxenvo_private.ai_attempt')).rows[0].held,true);
+  await db.query(reconcile,[op,trace,randomUUID()]);
+  assert.deepEqual((await db.query('select state,charge::int,reconciled_at is not null reconciled from daxenvo_private.ai_attempt')).rows,
+    [{state:'timeout',charge:55,reconciled:true}]);
+  await gateway();assert.equal(await reserveReal(randomUUID()),'CONFLICT');
+});
+test('OpenAI rejects a foreign tenant and preserves spend on a stale result',async()=>{
+  const op=randomUUID();
+  await enableReal(); await db.exec('reset role');await gateway(company,randomUUID());
+  assert.equal(await reserveReal(op),'NOT_FOUND');
+  await db.exec('reset role');await gateway();await reserveReal(op);
+  await db.exec("reset role; update quote_requests set description='Source différente'");await gateway();
+  assert.equal(await finishReal(op,'completed',20,10,8),'stale');
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select state,charge::int from daxenvo_private.ai_attempt')).rows,[{state:'stale',charge:55}]);
+  assert.equal((await db.query('select count(*)::int n from public.request_ai_qualifications')).rows[0].n,0);
 });

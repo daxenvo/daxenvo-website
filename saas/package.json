@@ -12,7 +12,7 @@
     "test:e2e": "playwright test",
     "test:rls": "node --test supabase/tests/*.test.mjs",
     "test:auth": "playwright test -c playwright.auth.config.ts",
-    "test:ai": "node --test src/lib/ai/analysis.test.ts supabase/tests/ai-limits.test.mjs"
+    "test:ai": "node --test src/lib/ai/*.test.ts supabase/tests/ai-limits.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

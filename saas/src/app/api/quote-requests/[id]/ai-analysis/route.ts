@@ -3,7 +3,8 @@ import { z } from "zod";
 import { ApiError, businessAccess, businessError, checkDatabase, readBody } from "@/lib/business/api";
 import { responseSession } from "@/lib/supabase/response";
 import { analyze, sourceSchema } from "@/lib/ai/analysis.server";
-import { simulatedLedger } from "@/lib/ai/ledger";
+import { openAITransport } from "@/lib/ai/openai.server";
+import { qualificationMode, qualificationLedger } from "@/lib/ai/ledger";
 
 export const runtime = "nodejs";
 export async function POST(request:NextRequest, context:{params:Promise<{id:string}>}) {
@@ -18,15 +19,19 @@ export async function POST(request:NextRequest, context:{params:Promise<{id:stri
       .eq("company_id",active.company_id).eq("id",id).maybeSingle();
     checkDatabase(row.error,row.status);
     if(!row.data) throw new ApiError(404,"NOT_FOUND");
-    const ledger=simulatedLedger();
+    const mode=qualificationMode();
+    const ledger=qualificationLedger(mode);
     if(!ledger) throw new ApiError(503,"NOT_CONFIGURED");
     const source=sourceSchema.safeParse(row.data);
     if(!source.success) throw new ApiError(503,"UNAVAILABLE");
-    const result=await analyze({company:active.company_id,actor:user.id,request:id,operation},source.data,ledger);
+    const scope={company:active.company_id,actor:user.id,request:id,operation};
+    const result=mode==="openai"
+      ? await analyze(scope,source.data,ledger,openAITransport(process.env.OPENAI_API_KEY!),15000,"openai")
+      : await analyze(scope,source.data,ledger);
     if(result.error) {
       const statuses={NOT_FOUND:404,NOT_CONFIGURED:503,SOURCE_CHANGED:409,CONFLICT:409,INPUT_LIMIT:413,
         ATTEMPT_LIMIT:429,QUOTA_LIMIT:429,BUDGET_LIMIT:429};
-      throw new ApiError(statuses[result.error],result.error);
+      return json({error:result.error,...(result.result ? {result:result.result} : {})},statuses[result.error]);
     }
     return json(result);
   } catch(error) { return businessError(error,json); }
@@ -55,6 +60,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const history = await query;
     checkDatabase(history.error, history.status);
     if (!Array.isArray(history.data)) throw new ApiError(503, "UNAVAILABLE");
-    return json({data:history.data.slice(0,limit), nextCursor:history.data.length>limit ? history.data[limit-1].revision : null});
+    return json({mode:qualificationMode(),data:history.data.slice(0,limit), nextCursor:history.data.length>limit ? history.data[limit-1].revision : null});
   } catch (error) { return businessError(error, json); }
 }
