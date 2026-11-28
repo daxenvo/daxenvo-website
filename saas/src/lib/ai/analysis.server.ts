@@ -38,11 +38,11 @@ function commercialData(source: Source, rulesResult: Awaited<ReturnType<typeof r
   };
 }
 export type Envelope = {instructions: string; input: {role: "user"; data: ReturnType<typeof commercialData>}};
-export type Simulator = (payload: Envelope, model: string, outputLimit: number, signal: AbortSignal, trace?: string) =>
+export type QualificationTransport = (payload: Envelope, model: string, outputLimit: number, signal: AbortSignal, trace?: string) =>
   Promise<{value: unknown; input: number; output: number; cached?: number}>;
 const hash = (v:string) => createHash("sha256").update(v).digest("hex");
 
-export const simulate: Simulator = async (payload, _model, outputLimit) => {
+export const simulate: QualificationTransport = async (payload, _model, outputLimit) => {
   const data = payload.input.data;
   const topics = [...new Set([...data.project, ...data.descriptionTopics])];
   const value = {priorite:data.priority, motif:[topics.length ? "Projet mentionné · " + topics.join(", ") : "Nature du projet à préciser",
@@ -54,7 +54,7 @@ export const simulate: Simulator = async (payload, _model, outputLimit) => {
   return {value:output <= outputLimit ? value : null,input:Buffer.byteLength(JSON.stringify(payload)),output:Math.min(outputLimit,output)};
 };
 
-export async function analyze(scope: Scope, raw: Source, ledger: Ledger, provider: Simulator = simulate, timeoutMs = 2000, mode: "simulation" | "openai" = "simulation") {
+export async function analyze(scope: Scope, raw: Source, ledger: Ledger, provider: QualificationTransport = simulate, timeoutMs = 2000, mode: "simulation" | "openai" = "simulation") {
   const source = sourceSchema.parse(raw);
   const fallback = await rules({description:source.description,typeTravaux:source.project_type,ville:source.city,
     delai:source.requested_timeline,...(source.budget>0?{budget:String(source.budget)}:{})},{tenantId:scope.company});

@@ -1,4 +1,4 @@
-import type { Envelope, Simulator } from "./analysis.server.ts";
+import type { Envelope, QualificationTransport } from "./analysis.server.ts";
 
 export const openAIModel = "gpt-5.4-mini-2026-03-17";
 const format = {
@@ -28,7 +28,7 @@ function requestBody(payload: Envelope, limit: number) {
 // count against max_output_tokens. No previous response, attachments or tools.
 export const openAIInputBound = (payload: Envelope) => Buffer.byteLength(requestBody(payload,4096)) + 1024;
 
-export function openAITransport(key: string, transport: typeof fetch = fetch): Simulator {
+export function openAITransport(key: string, transport: typeof fetch = fetch): QualificationTransport {
   return async (payload, model, limit, signal, trace) => {
     if (model !== openAIModel || !key || !trace || !Number.isInteger(limit) || limit < 16 || limit > 4096)
       throw new Error("OPENAI_CONFIGURATION");
@@ -39,15 +39,19 @@ export function openAITransport(key: string, transport: typeof fetch = fetch): S
     });
     if (!response.ok) { await response.body?.cancel(); throw new Error("OPENAI_UNAVAILABLE"); }
     const reply = await response.json();
-    const usage = reply?.usage;
+    // A different model or service tier cannot be settled against this tariff.
+    if (reply?.model !== model || reply?.service_tier !== "default")
+      throw new Error("OPENAI_TARIFF_UNKNOWN");
+    const usage = reply.usage;
     const cached = usage?.input_tokens_details?.cached_tokens ?? 0;
-    if (!Number.isSafeInteger(cached) || cached < 0 || cached > usage?.input_tokens ||
+    if (!Number.isSafeInteger(usage?.input_tokens) || !Number.isSafeInteger(usage?.output_tokens) ||
+        !Number.isSafeInteger(cached) || cached < 0 || cached > usage?.input_tokens ||
         usage?.total_tokens !== usage?.input_tokens + usage?.output_tokens)
       throw new Error("OPENAI_USAGE_UNKNOWN");
     const content = Array.isArray(reply.output)
       ? reply.output.filter((item: {type:string})=>item?.type==="message").flatMap((item:{content:unknown[]})=>item.content)
       : [];
-    const valid = reply.model===model && reply.status==="completed" && content.length===1 && content[0]?.type==="output_text";
+    const valid = reply.status==="completed" && content.length===1 && content[0]?.type==="output_text" && typeof content[0].text==="string";
     return {value:valid ? content[0].text : null, input:usage.input_tokens, output:usage.output_tokens, cached};
   };
 }
