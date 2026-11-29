@@ -1,0 +1,38 @@
+name: J12 native PostgreSQL concurrency
+on:
+  push:
+    branches: [feature/j12-ai-integration]
+    paths: ['.github/workflows/j12-native-concurrency.yml']
+permissions: {}
+jobs:
+  concurrency:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact public commit
+        run: |
+          git init .
+          git fetch --depth=1 https://github.com/daxenvo/daxenvo-website.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install locked test dependencies
+        working-directory: saas
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test last slot and stale settlement on independent connections
+        working-directory: saas
+        env:
+          J12_TEST_PG_PORT: '15432'
+          J12_TEST_PG_USER: postgres
+        run: |
+          set -eu
+          export PATH="$(pg_config --bindir):$PATH"
+          for scenario in 'two independent PostgreSQL sessions' 'settlement waits for a concurrent source update'; do
+            cluster=$(mktemp -d)
+            initdb -U postgres -A trust -D "$cluster" >/dev/null
+            pg_ctl -D "$cluster" -o "-h 127.0.0.1 -p $J12_TEST_PG_PORT -k $cluster" -l "$cluster/server.log" -w start
+            trap 'pg_ctl -D "$cluster" -m immediate stop' EXIT
+            node --test --test-name-pattern="$scenario" supabase/tests/ai-limits.test.mjs
+            pg_ctl -D "$cluster" -m fast -w stop
+            trap - EXIT
+          done
