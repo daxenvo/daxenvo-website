@@ -1,0 +1,59 @@
+name: J12 single metered qualification
+on:
+  push:
+    branches: [feature/j12-ai-integration]
+    paths: ['.github/j12-first-openai.approval']
+permissions: {}
+concurrency:
+  group: j12-first-openai
+  cancel-in-progress: false
+jobs:
+  one:
+    if: github.repository == 'daxenvo/daxenvo-website' && github.event.repository.private == false && github.actor == 'daxenvo' && github.run_attempt == 1 && github.event.forced == false
+    environment: j12-3c-openai-dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Verify single approval commit and audited parent
+        env:
+          EXPECTED: ${{ vars.J12_REVIEWED_SHA }}
+          BEFORE: ${{ github.event.before }}
+          DEBUG_MODE: ${{ runner.debug }}
+        run: |
+          set -eu
+          test "$DEBUG_MODE" != 1
+          test "$GITHUB_REF" = refs/heads/feature/j12-ai-integration
+          test "$BEFORE" = "$EXPECTED"
+          git init -q .
+          git fetch -q --depth=2 https://github.com/daxenvo/daxenvo-website.git "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $EXPECTED"
+          marker=.github/j12-first-openai.approval
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t%s' "$marker")"
+          printf '%s\n' "$EXPECTED" | cmp - "$marker"
+      - name: Build trusted code and check advisories without credentials
+        working-directory: saas
+        run: |
+          set -eu
+          bin=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin' -type d | sort -V | tail -1)
+          test -n "$bin"
+          echo "$bin" >> "$GITHUB_PATH"
+          export PATH="$bin:$PATH"
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm audit --audit-level=low
+          npm run build
+          curl -fsS --proto '=https' https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o "$RUNNER_TEMP/project-ca.crt"
+          openssl x509 -in "$RUNNER_TEMP/project-ca.crt" -noout -checkend 0
+      - name: One authenticated request on loopback
+        working-directory: saas
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          J12_RUNTIME_DSN: ${{ secrets.J12_RUNTIME_DSN }}
+          J12_A_PASSWORD: ${{ secrets.J12_A_PASSWORD }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.J12_PUBLISHABLE_KEY }}
+        run: |
+          set +x
+          ulimit -c 0
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/project-ca.crt" node validation/j12-one-call.mjs

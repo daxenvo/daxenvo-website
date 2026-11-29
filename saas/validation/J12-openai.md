@@ -106,3 +106,60 @@ Références officielles :
 - https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform
 - https://developers.openai.com/api/docs/guides/your-data
 - https://developers.openai.com/api/docs/models/gpt-5.4-mini
+
+## Contrôle opérateur J12-3C sur daxenvo-dev
+
+Le job dédié utilise le runner GitHub hébergé et le serveur Next.js en boucle
+locale. Dans l’environnement protégé j12-3c-openai-dev, ajouter le DSN
+existant sous J12_RUNTIME_DSN, le mot de passe actuel du seul compte fictif A
+sous J12_A_PASSWORD et la clé publiable du projet sous J12_PUBLISHABLE_KEY.
+Vérifier uniquement les noms après sauvegarde. Le DSN attendu utilise le login
+daxenvo_ai_runtime_j122.mniconjzkvvvwqoxtzwu, le session pooler officiel
+aws-1-eu-west-3.pooler.supabase.com, le port 5432 et la base postgres.
+Utiliser le mot de passe existant encodé pour une URL. Si aucune copie valide
+n’est disponible, suspendre l’essai. Ne pas extraire le vérificateur SCRAM.
+
+Après autorisation explicite, l’opérateur ouvre une courte fenêtre de connexion
+avec expiration et droit SET sur le gateway seulement. Il configure les limites
+exactes ci-dessous et vérifie la disponibilité du responsable du nettoyage.
+Vérifier les contrôles immédiatement avant d’approuver le job dans GitHub.
+Toute valeur fausse arrête la campagne. La politique de B reste désactivée.
+
+```sql
+select
+  (select count(*) = 1 from daxenvo_private.ai_policy where openai_enabled)
+    as une_entreprise,
+  exists(select from daxenvo_private.ai_policy
+    where company_id = 'ff15a951-012b-44cf-b45c-10dd42a3aebe'
+    and openai_enabled and model = 'gpt-5.4-mini-2026-03-17'
+    and user_daily = 1 and company_daily = 1 and attempts = 1 and simultaneous = 1
+    and input_limit = 4096 and output_limit = 512
+    and daily_tokens = 4608 and monthly_tokens = 4608
+    and daily_budget = 6656 and monthly_budget = 6656
+    and input_rate = 1 and output_rate = 5) as politique_a,
+  exists(select from daxenvo_private.ai_project where singleton and simultaneous = 1
+    and daily_budget = 6656 and monthly_budget = 6656) as plafond_projet,
+  not exists(select from daxenvo_private.ai_attempt) as registre_initial_vide;
+```
+
+Dans les variables de cet environnement, J12_REVIEWED_SHA contient le SHA
+complet audité du commit de préparation. Seulement après autorisation, créer
+sur la branche J12 un commit enfant ajoutant exclusivement le fichier
+.github/j12-first-openai.approval contenant ce SHA suivi d’un saut de ligne.
+Le dépôt du workflow seul ne déclenche pas l’essai. L’approbateur contrôle le
+SHA parent, le diff, les protections, le mode debug désactivé et les limites
+avant d’approuver. Aucune donnée sensible dans le marqueur.
+
+L’opération réservée à cet essai est dc8f18dc-53d3-4407-8545-1184b33aa8b3.
+Après succès, erreur, expiration ou annulation du runner, couper immédiatement
+l’autorisation OpenAI de A, fermer le login, révoquer son appartenance
+temporaire au gateway et terminer les éventuelles connexions de ce login.
+Vérifier les sessions Auth de test et révoquer celle de cette campagne si
+la déconnexion locale a été interrompue. Révoquer la clé dans OpenAI, retirer
+les quatre secrets et la variable temporaires de l’environnement GitHub.
+Vérifier les compteurs et les permissions. Ces opérations sont réalisées
+hors runner pour éviter de lui confier des identifiants administratifs.
+Conserver les comptes, les données métier et la ligne financière, même en cas
+de timeout. Comparer reserved_cost, charge, input_used, cached_input et
+output_used pour l’opération ci-dessus. La disponibilité du résultat dans
+Next.js ne vaut pas confirmation de la facturation finale par le fournisseur.
