@@ -65,3 +65,44 @@ initiale. Vérifier ensuite charge, reconciled_at et reconciliation_ref et
 l’absence de nouvelle révision. Sans preuve individualisée, conserver la
 réservation. En cas de tarif inattendu ou de consommation supérieure aux
 bornes, couper les nouvelles admissions et examiner l’écart avant reprise.
+
+## Essai unique après autorisation explicite
+
+1. Dans les paramètres de l’organisation OpenAI, créer un projet dédié
+   « Daxenvo AI — essai dev ». Restreindre les modèles au modèle approuvé,
+   configurer le budget mensuel et les destinataires des alertes. Vérifier
+   l’accès au modèle et la facturation avant d’activer quoi que ce soit.
+   Aucune recharge automatique pour cet essai.
+2. Dans les clés du projet, créer une clé restreinte pour le serveur de test.
+   Autoriser uniquement la création de réponses via POST /v1/responses.
+   Vérifier les droits effectifs de la clé et du principal. Si les permissions
+   disponibles ne permettent pas cette restriction, laisser le fournisseur coupé.
+3. Vérifier dans Data controls les réglages effectifs du projet. Conserver
+   store=false, désactiver tout partage volontaire et utiliser uniquement
+   des signaux commerciaux fictifs. La conservation des journaux anti-abus peut
+   atteindre 30 jours par défaut, sous réserve des exceptions documentées.
+   Une exigence de rétention zéro nécessite une approbation OpenAI préalable.
+4. Garder le serveur arrêté pendant le provisionnement. Vérifier que le
+   registre est vide de réservations en cours. Autoriser seulement A.
+   Utiliser une tentative, une place simultanée, un appel par utilisateur et
+   entreprise dans la journée. Exemple de limites pour l’essai : 4 096 jetons
+   d’entrée, 512 de sortie, 4 608 jetons par jour et par mois, et 6 656
+   micro-USD de budget journalier et mensuel pour A et pour le projet.
+   La réservation maximale est 4096 × 1 + 512 × 5. Mesurer la borne du
+   corps fictif hors ligne avant l’essai. Si elle dépasse 4 096, arrêter.
+5. Ouvrir le login PostgreSQL dédié pour la fenêtre approuvée avec son
+   vérificateur existant et les seuls droits du gateway. Placer la clé et
+   le DSN dans le gestionnaire de secrets serveur. Utiliser le modèle daté et
+   les variables d’activation décrites plus haut. Depuis une session Auth A,
+   soumettre une seule demande fictive avec un UUID d’opération neuf.
+6. Dès la première tentative terminée ou interrompue, couper le mode réel
+   et l’autorisation de A, arrêter le processus de test, révoquer la clé
+   OpenAI et fermer le login temporaire. Conserver les écritures du registre.
+   Comparer la réservation initiale, la consommation attribuable à la trace
+   et la charge finale. En cas de timeout ou d’écart, suivre la procédure
+   opérateur ci-dessus et conserver la réserve en l’absence de preuve.
+
+Références officielles :
+- https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform
+- https://developers.openai.com/api/docs/guides/your-data
+- https://developers.openai.com/api/docs/models/gpt-5.4-mini
