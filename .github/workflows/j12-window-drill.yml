@@ -1,0 +1,65 @@
+name: J12 runtime closure drill (PostgreSQL only)
+on:
+  push:
+    branches: [feature/j12-ai-integration]
+    paths: ['.github/j12-window-drill.approval']
+permissions: {}
+concurrency:
+  group: j12-runtime-closure-drill
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.repository == 'daxenvo/daxenvo-website' && github.actor == 'daxenvo' && github.run_attempt == 1 && github.event.forced == false
+    runs-on: ubuntu-24.04
+    environment: j12-3c-openai-dev
+    timeout-minutes: 5
+    steps:
+      - name: Verify reviewed parent and isolated marker
+        env:
+          PARENT: ${{ github.event.before }}
+          DEBUG_MODE: ${{ runner.debug }}
+        run: |
+          set -eu
+          test "$DEBUG_MODE" != 1
+          git init -q .
+          git fetch -q --depth=2 https://github.com/daxenvo/daxenvo-website.git "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          marker=.github/j12-window-drill.approval
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $PARENT"
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t%s' "$marker")"
+          printf '%s\n' "$PARENT" | cmp - "$marker"
+          command -v psql >/dev/null
+          curl -fsS --proto '=https' https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o "$RUNNER_TEMP/project-ca.crt"
+          openssl x509 -in "$RUNNER_TEMP/project-ca.crt" -noout -checkend 0
+      - name: Operator window (60 seconds)
+        run: sleep 60
+      - name: Hold one verified unprivileged backend until database closes it
+        shell: python
+        env:
+          DSN: ${{ secrets.J12_RUNTIME_DSN }}
+        run: |
+          import os, subprocess, sys, urllib.parse
+          uri = urllib.parse.urlsplit(os.environ.pop('DSN'))
+          host = 'aws-1-eu-west-3.pooler.supabase.com'
+          login = 'daxenvo_ai_runtime_j122'
+          if (uri.scheme != 'postgresql' or uri.hostname != host or uri.port != 5432
+              or uri.username != login + '.mniconjzkvvvwqoxtzwu'
+              or uri.path != '/postgres' or uri.query or uri.fragment or not uri.password):
+              sys.exit('Unexpected connection format')
+          env = dict(PATH=os.environ['PATH'], LC_ALL='C', PGHOST=host, PGPORT='5432',
+                     PGUSER=uri.username, PGPASSWORD=urllib.parse.unquote(uri.password),
+                     PGDATABASE='postgres', PGAPPNAME='j12-window-drill', PGCONNECT_TIMEOUT='8',
+                     PGSSLMODE='verify-full', PGSSLROOTCERT=os.environ['RUNNER_TEMP']+'/project-ca.crt')
+          query = """BEGIN READ ONLY;
+          SELECT (current_user='daxenvo_ai_runtime_j122' AND ssl)::int FROM pg_stat_ssl WHERE pid=pg_backend_pid();
+          SET LOCAL ROLE daxenvo_ai_gateway;
+          SELECT (current_user='daxenvo_ai_gateway')::int;
+          SELECT pg_sleep(135);
+          """
+          proc = subprocess.run(['psql','-XwqAt','-v','ON_ERROR_STOP=1'], input=query,
+                                capture_output=True, text=True, env=env, timeout=155)
+          if proc.stdout.splitlines()[:2] != ['1','1'] or proc.returncode == 0:
+              sys.exit('Live backend closure not demonstrated')
+          if 'terminating connection due to administrator command' not in proc.stderr.lower():
+              sys.exit('Unexpected disconnect; inspect database evidence')
+          print('Runtime backend terminated by database. Verify the window record and session count.')
