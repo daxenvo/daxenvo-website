@@ -119,8 +119,19 @@ aws-1-eu-west-3.pooler.supabase.com, le port 5432 et la base postgres.
 Utiliser le mot de passe existant encodé pour une URL. Si aucune copie valide
 n’est disponible, suspendre l’essai. Ne pas extraire le vérificateur SCRAM.
 
-Après autorisation explicite, l’opérateur ouvre une courte fenêtre de connexion
-avec expiration et droit SET sur le gateway seulement. Il configure les limites
+Sur daxenvo-dev, la migration opérateur 010 utilise pg_cron dans PostgreSQL.
+Aucun job récurrent ne subsiste après une fermeture vérifiée. Le runner ne
+reçoit aucun droit opérateur. Le compte postgres est réservé à l’opérateur.
+Avant chaque essai, vérifier le projet, le SHA et le registre initial.
+
+Après autorisation explicite, appeler `daxenvo_private.j12_arm(600)` et
+conserver le UUID retourné. Attendre le premier heartbeat écrit par cron.
+Appeler `daxenvo_private.j12_open(:id)` dans une transaction courte. Pour
+un futur appel réel autorisé, appliquer la politique A et les plafonds dans
+cette même transaction, puis vérifier les prédicats ci-dessous avant COMMIT.
+Une erreur de contrôle impose ROLLBACK. Pour un essai de fermeture uniquement,
+laisser toutes les politiques OpenAI désactivées et le budget absent.
+Ne jamais ouvrir le rôle ou réactiver la politique après cette transaction. Il configure les limites
 exactes ci-dessous et vérifie la disponibilité du responsable du nettoyage.
 Vérifier les contrôles immédiatement avant d’approuver le job dans GitHub.
 Toute valeur fausse arrête la campagne. La politique de B reste désactivée.
@@ -154,6 +165,16 @@ L’opération réservée à cet essai est dc8f18dc-53d3-4407-8545-1184b33aa8b3.
 Après succès, erreur, expiration ou annulation du runner, couper immédiatement
 l’autorisation OpenAI de A, fermer le login, révoquer son appartenance
 temporaire au gateway et terminer les éventuelles connexions de ce login.
+Utiliser `select daxenvo_private.j12_tick(:id,true)` en autocommit.
+La première transaction pose les barrières. Répéter dans une nouvelle
+transaction pour drainer et vérifier, ou laisser le job de deux secondes le
+faire. Attendre state=closed, contrôler closed_at, failures, last_error, OID,
+NOLOGIN, zéro session, révocation du gateway, politique A et absence du job.
+Les anomalies des barrières restent dans la ligne de fenêtre et génèrent un
+WARNING expurgé. Une erreur empêchant toute transaction reste observable dans
+cron.job_run_details et par une fenêtre échue non fermée. En cas de panne de
+la base ou du planificateur, intervenir hors runner et contrôler à la reprise.
+La borne d'expiration du mot de passe reste une défense complémentaire.
 Vérifier les sessions Auth de test et révoquer celle de cette campagne si
 la déconnexion locale a été interrompue. Révoquer la clé dans OpenAI, retirer
 les quatre secrets et la variable temporaires de l’environnement GitHub.
