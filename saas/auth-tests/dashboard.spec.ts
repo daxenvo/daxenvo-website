@@ -300,3 +300,36 @@ test("J12-4 une qualification en attente ne réapparaît pas après changement d
   await page.goto("/espace?vue=demandes&id="+id+"&onglet=qualification");
   await expect(page.getByText("Fiche introuvable dans l’entreprise active.")).toBeVisible();
 });
+
+test("J13 — conseil simulé sur le dossier et conservation de la revue humaine", async ({page}) => {
+  const {analyze} = await import("../src/lib/ai/analysis.server");
+  await login(page);
+  const id = await fixture(page);
+  const source = (await (await page.request.get("/api/quote-requests/" + id)).json()).data;
+  const history: object[] = [];
+  let calls = 0;
+  await page.route("**/ai-analysis", async route => {
+    if (route.request().method() === "GET")
+      return route.fulfill({json:{mode:"simulation",data:history,nextCursor:null}});
+    const {operation} = route.request().postDataJSON();
+    calls++;
+    const model = "simulation-j13";
+    const result = await analyze({actor:"agent-fictif", company:"entreprise-fictive", request:id, operation}, source, {
+      reserve:async () => ({model, outputLimit:1024}),
+      finish:async (_, outcome, _input, _output, result) => {
+        history.push({operation, revision:1, created_at:new Date().toISOString(), model, outcome, result});
+        return outcome;
+      },
+    });
+    return route.fulfill({json:result});
+  });
+  await page.goto("/espace?vue=demandes&id="+id+"&onglet=qualification");
+  const panel = page.getByRole("region",{name:"Qualification IA"});
+  await panel.getByRole("button",{name:"Analyser en simulation"}).click();
+  await expect(panel.getByRole("heading",{name:"Simulation · Révision 1"})).toBeVisible();
+  await page.reload();
+  await expect(panel.getByText("Vérification humaine requise avant toute action commerciale.")).toBeVisible();
+  await expect(panel.getByText(/Informations manquantes/)).toContainText("budget");
+  await expect(panel.getByText(/Action recommandée/)).toContainText("préciser le budget");
+  expect(calls).toBe(1);
+});

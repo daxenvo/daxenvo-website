@@ -26,5 +26,7 @@ test("J9 — l’historique suit l’entreprise active pour un utilisateur multi
   const history="/api/quote-requests/"+id+"/followup-automation";
   expect((await (await request.get(history)).json()).job.request_id).toBe(id);
   await request.post("/auth/entreprise",{headers,form:{company_id:"20000000-0000-4000-8000-000000000002"},maxRedirects:0});
-  expect((await request.get(history)).status()).toBe(404);
+  const hidden = await request.get(history);
+  expect(hidden.status()).toBe(404);
+  expect(await hidden.json()).toEqual({error:"NOT_FOUND"});
 });

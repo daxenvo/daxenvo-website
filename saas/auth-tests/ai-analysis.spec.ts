@@ -31,3 +31,14 @@ test("J12-2 reads history only for objects of the authenticated active company",
   await request.post("/auth/entreprise",{headers,maxRedirects:0,form:{company_id:"20000000-0000-4000-8000-000000000002"}});
   expect((await request.get(url)).status()).toBe(404);
 });
+
+test("J13 — les lectures métier privées exigent une session et refusent le cache public",async({request})=>{
+  const id=randomUUID();
+  const paths=["/api/prospects","/api/quote-requests","/api/appointments","/api/followups"];
+  for(const path of [...paths,...paths.map(path=>path+"/"+id),
+    ...["qualifications","qualifications/latest","ai-analysis","bookings","followup-automation"].map(s=>"/api/quote-requests/"+id+"/"+s)]){
+    const res=await request.get(path);
+    expect(res.status(),path).toBe(401);
+    expect(res.headers()["cache-control"],path).toContain("no-store");
+  }
+});

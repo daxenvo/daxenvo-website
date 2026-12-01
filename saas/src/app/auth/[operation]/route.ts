@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedText, BodyReadError } from "@/lib/http/body";
 import { z } from "zod";
 import { responseSession } from "@/lib/supabase/response";
 import {
@@ -40,7 +41,8 @@ export async function POST(
       if (error) return session.finish(redirect("/connexion?etat=UNAVAILABLE"));
       return clearCompany(redirect("/connexion"));
     }
-    const form = await request.formData();
+    // Bound the encoded bytes before decoding credentials (including percent-encoded Unicode).
+    const form = new URLSearchParams(await readBoundedText(request, 65536));
     if (operation === "connexion") {
       const email = z.email().max(320).safeParse(form.get("email"));
       const password = z
@@ -79,6 +81,7 @@ export async function POST(
     });
     return session.finish(response);
   } catch (error) {
+    if (error instanceof BodyReadError) return session.finish(new NextResponse(null, {status: error.status}));
     const state = errorCode(error);
     return session.finish(
       redirect(

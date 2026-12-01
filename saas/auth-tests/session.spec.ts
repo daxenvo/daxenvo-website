@@ -183,3 +183,14 @@ test("Réponse de connexion 303 avec cookies et directives du SDK", async ({ req
   expect(headers.expires).toBe("0");
   expect(headers["set-cookie"]).toContain("HttpOnly");
 });
+
+test("J13 — auth limite le corps encodé avant de traiter les identifiants", async ({request}) => {
+  for (const operation of ["connexion", "entreprise"]) {
+    const response = await request.post("/auth/" + operation, {
+      form: { padding: "x".repeat(65536) }, headers: { origin }, maxRedirects: 0,
+    });
+    expect(response.status()).toBe(413);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+  }
+});

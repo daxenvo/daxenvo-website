@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "npm run start -- --port 3127",
+    command: "npm run start -- --hostname 127.0.0.1 --port 3127",
     url: "http://127.0.0.1:3127",
     reuseExistingServer: false,
     env: { SUPABASE_URL: "", SUPABASE_PUBLISHABLE_KEY: "" },

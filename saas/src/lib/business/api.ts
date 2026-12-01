@@ -1,5 +1,6 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
+import { readBoundedText, BodyReadError } from "@/lib/http/body";
 import { z } from "zod";
 import { responseSession } from "@/lib/supabase/response";
 import { AccessUnavailable, activeCompanyCookie, memberships, selectCompany, verifiedUser } from "@/lib/supabase/session";
@@ -29,26 +30,13 @@ export function checkDatabase(error: { code: string } | null, status: number) {
 export async function readBody(request: NextRequest) {
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
     throw new ApiError(415, "JSON_REQUIRED");
-  const reader = request.body?.getReader();
-  if (!reader) throw new ApiError(400, "INVALID_BODY");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 32768) {
-        await reader.cancel();
-        throw new ApiError(413, "BODY_TOO_LARGE");
-      }
-      chunks.push(value);
-    }
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+    return JSON.parse(await readBoundedText(request, 32768));
   } catch (error) {
-    if (error instanceof ApiError) throw error;
+    if (error instanceof BodyReadError && error.status === 413)
+      throw new ApiError(413, "BODY_TOO_LARGE");
     throw new ApiError(400, "INVALID_BODY");
-  } finally { reader.releaseLock(); }
+  }
 }
 
 const page = z.strictObject({
