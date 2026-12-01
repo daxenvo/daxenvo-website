@@ -25,7 +25,7 @@ test("J12-2 reads history only for objects of the authenticated active company",
   const url=endpoint((await row.json()).data.id);
   const own=await request.get(url);
   expect(own.status()).toBe(200);
-  expect(await own.json()).toEqual({data:[],nextCursor:null});
+  expect(await own.json()).toEqual({mode:"disabled",data:[],nextCursor:null});
   expect(own.headers()["cache-control"]).toContain("no-store");
   expect((await request.get(url+"?before=0")).status()).toBe(400);
   await request.post("/auth/entreprise",{headers,maxRedirects:0,form:{company_id:"20000000-0000-4000-8000-000000000002"}});

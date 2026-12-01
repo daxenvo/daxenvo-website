@@ -54,13 +54,14 @@ const analysisHistory = z.object({
   data: z.array(z.object({
     operation: z.uuid(), revision: z.number().int().positive(), created_at: z.string(),
     model: z.string(), prompt_version:z.string().optional(), outcome: z.enum(["completed", "invalid", "timeout", "unavailable"]),
-    result: qualificationSchema.extend({analysePar: z.enum(["simulation","regles","ia"])}),
+    result: qualificationSchema.extend({analysePar: z.enum(["simulation","regles","ia"]), presentation:z.string().optional()}),
   })),
   nextCursor: z.number().nullable(),
 });
 const fallbackReason = {
   invalid: "réponse invalide", timeout: "délai dépassé", unavailable: "fournisseur indisponible",
 };
+const missingLabels: Record<string, string> = {typeTravaux:"type de travaux", delai:"délai", budget:"budget", ville:"ville", description:"description"};
 function AIQualifications({ id }: { id: string }) {
   const path = "/api/quote-requests/" + id + "/ai-analysis";
   const [before, setBefore] = useState(0);
@@ -68,7 +69,7 @@ function AIQualifications({ id }: { id: string }) {
   return (
     <section className="panel client-panel" aria-label="Qualification IA">
       <h2>Qualification IA</h2>
-      {page.data && page.data.mode !== "disabled" && <Action title={page.data.mode === "openai" ? "Analyser avec OpenAI" : "Analyser en simulation"} path={path} operation onResult={() => {
+      {page.data && (page.data.mode === "openai" || page.data.mode === "simulation") && <Action title={page.data.mode === "openai" ? "Analyser avec OpenAI" : "Analyser en simulation"} path={path} operation onResult={() => {
         setBefore(0);
         page.refresh();
       }} />}
@@ -79,9 +80,10 @@ function AIQualifications({ id }: { id: string }) {
           <p>{dateLabel(q.created_at)} · {q.prompt_version === "qualification-openai-v1" ? "OpenAI" : "Modèle simulé"} · {q.model}</p>
           {q.outcome !== "completed" && <p>Motif du repli · {fallbackReason[q.outcome]}</p>}
           <p><strong>Priorité {label(q.result.priorite).toLowerCase()}</strong> · {q.result.motif}</p>
-          <p>Informations manquantes · {q.result.informationsManquantes.join(", ") || "Aucune"}</p>
+          <p>Informations manquantes · {q.result.informationsManquantes.map(key => missingLabels[key] ?? key).join(", ") || "Aucune"}</p>
+          {q.result.presentation === "signaux-verifies-v1" && <p>Conseil formulé par Daxenvo à partir des champs déclarés.</p>}
           <p>Action recommandée · {q.result.actionRecommandee}</p>
-          {q.result.requiresHumanReview && <strong>Vérification humaine requise</strong>}
+          {q.result.requiresHumanReview && <strong>Vérification humaine requise avant toute action commerciale.</strong>}
         </article>)}
         <Pager older={page.data.nextCursor !== null ? () => setBefore(page.data!.nextCursor!) : undefined}
           first={before ? () => setBefore(0) : undefined} />
@@ -137,7 +139,7 @@ export function Qualifications({ id }: { id: string }) {
               <p>Action recommandée · {q.result.actionRecommandee}</p>
               <p>
                 Informations manquantes ·{" "}
-                {q.result.informationsManquantes.join(", ") || "Aucune"}
+                {q.result.informationsManquantes.map(key => missingLabels[key] ?? key).join(", ") || "Aucune"}
               </p>
               <p>Signaux détectés · {q.result.signaux.join(", ") || "Aucun"}</p>
               {q.result.requiresHumanReview && (

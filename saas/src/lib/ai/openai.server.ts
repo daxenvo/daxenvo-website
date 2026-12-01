@@ -51,7 +51,9 @@ export function openAITransport(key: string, transport: typeof fetch = fetch): Q
     const content = Array.isArray(reply.output)
       ? reply.output.filter((item: {type:string})=>item?.type==="message").flatMap((item:{content:unknown[]})=>item.content)
       : [];
-    const valid = reply.status==="completed" && content.length===1 && content[0]?.type==="output_text" && typeof content[0].text==="string";
+    const onlyMessageOrReasoning = Array.isArray(reply.output) && reply.output.every((item: {type:string}) =>
+      item?.type === "message" || item?.type === "reasoning");
+    const valid = onlyMessageOrReasoning && reply.status==="completed" && content.length===1 && content[0]?.type==="output_text" && typeof content[0].text==="string";
     return {value:valid ? content[0].text : null, input:usage.input_tokens, output:usage.output_tokens, cached};
   };
 }

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3128";
 const beta = "20000000-0000-4000-8000-000000000002";
@@ -236,7 +237,7 @@ test("J11 — changement de contexte et déconnexion propagés au second onglet"
   ).toHaveCount(0);
 });
 
-for(const width of [1280,390]) test("J12-2 historique et analyse simulée à "+width+" px",async({page})=>{
+for(const width of [1280,320]) test("J12-2 historique et analyse simulée à "+width+" px",async({page})=>{
   await page.setViewportSize({width,height:844});
   await login(page);
   const id=await fixture(page);
@@ -247,7 +248,7 @@ for(const width of [1280,390]) test("J12-2 historique et analyse simulée à "+w
     result:{priorite:"moyenne",motif:"Calendrier déclaré",actionRecommandee:"Clarifier le budget",analysePar:"regles",
       informationsManquantes:["budget"],requiresHumanReview:true}};
   await page.route("**/ai-analysis",async route=>{
-    if(route.request().method()==="GET") return route.fulfill({json:{data:calls?[entry]:[],nextCursor:null}});
+    if(route.request().method()==="GET") return route.fulfill({json:{mode:"simulation",data:calls?[entry]:[],nextCursor:null}});
     expect(route.request().postDataJSON().operation).toMatch(/^[\da-f-]{36}$/);
     calls++;
     if(calls>1) return route.fulfill({status:429,json:{error:"BUDGET_LIMIT"}});
@@ -255,15 +256,47 @@ for(const width of [1280,390]) test("J12-2 historique et analyse simulée à "+w
     return route.fulfill({json:{operation:op,state:"invalid",result:entry.result}});
   });
   await page.goto("/espace?vue=demandes&id="+id+"&onglet=qualification");
-  const panel=page.getByRole("region",{name:"Qualification IA simulée"});
-  await expect(panel.getByText("Aucune analyse simulée enregistrée.")).toBeVisible();
+  const panel=page.getByRole("region",{name:"Qualification IA"});
+  await expect(panel.getByText("Aucune analyse enregistrée.")).toBeVisible();
   const analyze=panel.getByRole("button",{name:"Analyser en simulation"});
-  await analyze.click();
+  await analyze.focus();
+  await page.keyboard.press("Enter");
   await expect(panel.getByRole("button",{name:"Traitement en cours…"})).toBeDisabled();
   release();
   await expect(panel.getByText("Repli sur les règles J6 · Révision 1")).toBeVisible();
   await expect(panel.getByText("Action recommandée · Clarifier le budget")).toBeVisible();
+  await expect(panel.getByText("Vérification humaine requise avant toute action commerciale.")).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const accessibility = await new AxeBuilder({page}).include('section[aria-label="Qualification IA"]')
+    .withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
+  expect(accessibility.violations).toEqual([]);
   expect(calls).toBe(1);
   await analyze.click();
   await expect(panel.getByText("Le plafond de dépenses autorisé est atteint.")).toBeVisible();
+});
+
+test("J12-4 une qualification en attente ne réapparaît pas après changement d’entreprise", async ({page}) => {
+  await login(page);
+  const id = await fixture(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { started = resolve; });
+  await page.route("**/ai-analysis", async route => {
+    if (route.request().method() === "GET") return route.fulfill({json:{mode:"simulation",data:[],nextCursor:null}});
+    started();
+    await gate;
+    await route.fulfill({json:{state:"completed"}}).catch(() => undefined); // Navigation may have aborted the request.
+  });
+  await page.goto("/espace?vue=demandes&id="+id+"&onglet=qualification");
+  await page.getByRole("button",{name:"Analyser en simulation"}).click();
+  await pending;
+  try {
+    await page.getByLabel("Entreprise active").selectOption(beta);
+    await page.getByRole("button",{name:"Ouvrir l’entreprise"}).click();
+    await expect(page.getByRole("heading",{name:"Entreprise Beta"})).toBeVisible();
+  } finally { release(); }
+  await expect(page.getByRole("region",{name:"Qualification IA"})).toHaveCount(0);
+  await page.goto("/espace?vue=demandes&id="+id+"&onglet=qualification");
+  await expect(page.getByText("Fiche introuvable dans l’entreprise active.")).toBeVisible();
 });
