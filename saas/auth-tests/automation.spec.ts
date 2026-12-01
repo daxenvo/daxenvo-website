@@ -30,3 +30,12 @@ test("J9 — l’historique suit l’entreprise active pour un utilisateur multi
   expect(hidden.status()).toBe(404);
   expect(await hidden.json()).toEqual({error:"NOT_FOUND"});
 });
+
+test("J14 — PT404 conserve le contrat public de la route Next.js", async ({request}) => {
+  await request.post("/auth/connexion", {
+    headers, form: {email: "alice@example.invalid", password: "test-only"},
+  });
+  const result = await request.get("/api/quote-requests/" + crypto.randomUUID() + "/followup-automation");
+  expect(result.status()).toBe(404);
+  expect(await result.json()).toEqual({error: "NOT_FOUND"});
+});

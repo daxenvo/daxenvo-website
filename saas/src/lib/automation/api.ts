@@ -46,7 +46,7 @@ export async function automation(request: NextRequest, id?: string) {
       }
     }
     const code = result.error?.code;
-    if (code === "P0002") throw new ApiError(404,"NOT_FOUND");
+    if (code === "P0002" || code === "PT404") throw new ApiError(404,"NOT_FOUND");
     if (code === "PT409") throw new ApiError(409,"EVENT_CONFLICT");
     if (["22023","22007","22008","23514"].includes(code ?? "")) throw new ApiError(400,"INVALID_INPUT");
     checkDatabase(result.error,result.status);

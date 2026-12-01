@@ -50,7 +50,9 @@ export function businessReply(request, url, input, reply, actor) {
   }
   if (url.pathname === "/rest/v1/rpc/followup_automation_status") {
     const row = tables.get("quote_requests").get(input.target);
-    if (!row || row.company_id !== input.tenant) return reply(500, {code:"P0002"});
+    // Exercise both the pending migration and the legacy hosted response.
+    if (!row) return reply(404, {code:"PT404",message:"NOT_FOUND"});
+    if (row.company_id !== input.tenant) return reply(500, {code:"P0002"});
     return reply(200,{job:{company_id:row.company_id,request_id:row.id},history:[]});
   }
   const table = tables.get(url.pathname.split("/").pop());

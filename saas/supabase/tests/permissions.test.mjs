@@ -43,6 +43,7 @@ before(async () => {
   await db.exec(await sqlFile("../migrations/004_followup_automation.sql"));
   await db.exec(await sqlFile("../migrations/005_appointment_booking.sql"));
   await db.exec(await sqlFile("../migrations/006_client_dashboard.sql"));
+  await db.exec(await sqlFile("../migrations/011_followup_rpc_not_found.sql"));
   await db.exec(await sqlFile("./tenant-isolation.sql"));
   await db.query("insert into auth.users(id) values ($1), ($2), ($3)", [
     alice,
@@ -432,6 +433,21 @@ test("J9 — une relance manuelle ouverte prend la main, sa clôture ne compte p
   await db.query("update followups set done=true where company_id=$1",[a]);
   assert.equal((await status()).job.state,"scheduled");
   assert.equal((await status()).job.sent_count,0);
+});
+
+test("J14 — même erreur de lecture et d’écriture pour une demande absente ou étrangère", async () => {
+  const { rows: [foreign] } = await db.query("select id from quote_requests where company_id=$1", [b]);
+  await signIn(bob);
+  for (const target of [foreign.id, randomUUID()]) {
+    for (const [statement, args] of [
+      ["select public.followup_automation_status($1,$2)", [a, target]],
+      ["select public.followup_automation_event($1,$2,$3,'contact')", [a, target, randomUUID()]],
+    ]) {
+      await db.exec("savepoint missing_request");
+      await assert.rejects(db.query(statement, args), {code: "PT404", message: "NOT_FOUND"});
+      await db.exec("rollback to savepoint missing_request");
+    }
+  }
 });
 
 test("J9 — ACL effectives des RPC, rôles et tables privées", async () => {
