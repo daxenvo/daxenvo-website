@@ -1,3 +1,4 @@
+import { admit, AdmissionError, clientNetwork, rejection } from "@/lib/rate/admission";
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedText, BodyReadError } from "@/lib/http/body";
 import { z } from "zod";
@@ -35,6 +36,8 @@ export async function POST(
     return session.finish(response);
   };
   try {
+    if (operation === "connexion")
+      await admit("login",clientNetwork(request.headers,process.env.DAXENVO_INGRESS_SECRET),"site");
     const client = session.client();
     if (operation === "deconnexion") {
       const { error } = await client.auth.signOut({ scope: "local" });
@@ -52,10 +55,14 @@ export async function POST(
         .safeParse(form.get("password"));
       if (!email.success || !password.success)
         return session.finish(redirect("/connexion?etat=INVALID"));
+      await admit("account",email.data.toLowerCase(),"site");
       const { data, error } = await client.auth.signInWithPassword({
         email: email.data,
         password: password.data,
       });
+      if (error?.status === 429) {
+        return session.finish(NextResponse.json({error:"RATE_LIMITED"},{status:429}));
+      }
       if (error || !data.session) {
         const state =
           error?.code === "invalid_credentials" ? "INVALID" : "UNAVAILABLE";
@@ -81,6 +88,7 @@ export async function POST(
     });
     return session.finish(response);
   } catch (error) {
+    if (error instanceof AdmissionError) return session.finish(NextResponse.json({error:error.message},rejection(error)));
     if (error instanceof BodyReadError) return session.finish(new NextResponse(null, {status: error.status}));
     const state = errorCode(error);
     return session.finish(

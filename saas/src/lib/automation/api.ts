@@ -21,7 +21,7 @@ export async function automation(request: NextRequest, id?: string) {
   const session = responseSession(request);
   const json = (value: unknown, status = 200) => session.finish(NextResponse.json(value, {status}));
   try {
-    const {client,active} = await businessAccess(request,session);
+    const {client,active} = await businessAccess(request, session, ["GET","HEAD"].includes(request.method) ? "read" : "automation");
     const tenant = active.company_id;
     const params = request.nextUrl.searchParams;
     let result;

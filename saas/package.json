@@ -9,11 +9,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "test": "node --experimental-strip-types --test src/lib/domain/*.test.ts src/lib/booking/*.test.ts src/lib/http/*.test.ts",
-    "demo:j13": "playwright test -c playwright.auth.config.ts dashboard.spec.ts --grep \"parcours commercial|mobile, chargement|historique et analyse simulée|J13 — conseil\" --reporter=list",
-    "test:e2e": "playwright test",
+    "demo:j13": "node validation/j14-rate-local.mjs --suite -c playwright.auth.config.ts dashboard.spec.ts --grep \"parcours commercial|mobile, chargement|historique et analyse simulée|J13 — conseil\" --reporter=list",
+    "test:e2e": "node validation/j14-rate-local.mjs --suite",
     "test:rls": "node --test supabase/tests/*.test.mjs",
-    "test:auth": "playwright test -c playwright.auth.config.ts",
-    "test:ai": "node --test src/lib/ai/*.test.ts supabase/tests/ai-limits.test.mjs"
+    "test:auth": "node validation/j14-rate-local.mjs --suite -c playwright.auth.config.ts",
+    "test:ai": "node --test src/lib/ai/*.test.ts supabase/tests/ai-limits.test.mjs",
+    "test:rate": "node --test src/lib/rate/admission.test.ts && node validation/j14-rate-local.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

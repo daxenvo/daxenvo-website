@@ -1,4 +1,5 @@
 import "server-only";
+import { admit, AdmissionError, type Operation } from "@/lib/rate/admission";
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedText, BodyReadError } from "@/lib/http/body";
 import { z } from "zod";
@@ -21,6 +22,7 @@ export class ApiError extends Error {
 
 export function checkDatabase(error: { code: string } | null, status: number) {
   if (!error) return;
+  if (status === 429) throw new ApiError(429, "RATE_LIMITED");
   if (status === 401) throw new ApiError(401, "UNAUTHENTICATED");
   if (error.code === "42501") throw new ApiError(403, "FORBIDDEN");
   if (error.code === "23503") throw new ApiError(409, "RELATION_CONFLICT");
@@ -44,7 +46,7 @@ const page = z.strictObject({
   limit: z.string().regex(/^[1-9]\d{0,2}$/).transform(Number).pipe(z.number().max(100)).optional(),
 });
 
-export async function businessAccess(request: NextRequest, session: ReturnType<typeof responseSession>) {
+export async function businessAccess(request: NextRequest, session: ReturnType<typeof responseSession>, operation: Operation) {
   if (!["GET", "HEAD"].includes(request.method) && request.headers.get("origin") !== request.nextUrl.protocol + "//" + request.headers.get("host"))
     throw new ApiError(403, "ORIGIN_REFUSED");
   const client = session.client();
@@ -53,6 +55,7 @@ export async function businessAccess(request: NextRequest, session: ReturnType<t
   const expectedCompany = request.headers.get("x-daxenvo-company");
   if (expectedCompany !== null && expectedCompany !== active.company_id)
     throw new ApiError(409, "COMPANY_CHANGED");
+  await admit(operation, user.id, active.company_id);
   return {client, active, user};
 }
 
@@ -62,7 +65,7 @@ export async function handle(request: NextRequest, resource: Resource, id?: stri
     session.finish(NextResponse.json(value, { status }));
   try {
     const method = request.method === "HEAD" ? "GET" : request.method;
-    const {client, active} = await businessAccess(request, session);
+    const {client, active} = await businessAccess(request, session, method === "GET" ? "read" : "write");
     const company = active.company_id;
     if (id !== undefined) z.uuid().parse(id);
     const params = request.nextUrl.searchParams;
@@ -105,6 +108,11 @@ export async function handle(request: NextRequest, resource: Resource, id?: stri
 }
 
 export function businessError(error: unknown, json: (value: unknown, status: number) => NextResponse) {
+  if (error instanceof AdmissionError) {
+    const response = json({error:error.message},error.status);
+    if (error.retry) response.headers.set("Retry-After",String(error.retry));
+    return response;
+  }
   if (error instanceof ApiError) return json({ error: error.message }, error.status);
   if (error instanceof z.ZodError) return json({ error: "INVALID_INPUT" }, 400);
   if (error instanceof AccessUnavailable) {

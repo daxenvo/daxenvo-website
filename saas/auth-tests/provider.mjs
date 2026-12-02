@@ -25,12 +25,17 @@ function issue(user) {
   sessions.set(access_token, session);
   return session;
 }
+let sourceReads = 0;
 createServer(async (request, response) => {
   const url = new URL(request.url, "http://127.0.0.1");
   const reply = (status, value) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(value));
   };
+  if (process.env.J14_RATE_CONTRACT === "1") {
+    if (url.pathname === "/j14/source-reads") return reply(200,{sourceReads});
+    if (url.pathname === "/rest/v1/quote_requests" && request.method === "GET") sourceReads++;
+  }
   if (url.pathname === "/health") return reply(200, {});
   let body = "";
   for await (const chunk of request) body += chunk;

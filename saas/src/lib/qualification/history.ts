@@ -28,7 +28,7 @@ export async function qualifications(request: NextRequest, id: string, latest = 
   const session = responseSession(request);
   const json = (value: unknown, status = 200) => session.finish(NextResponse.json(value, {status}));
   try {
-    const {client, active, user} = await businessAccess(request, session);
+    const {client, active, user} = await businessAccess(request, session, ["GET","HEAD"].includes(request.method) ? "read" : "qualification");
     const company = active.company_id;
     z.uuid().parse(id);
     const write = request.method === "POST";

@@ -11,7 +11,7 @@ export async function POST(request:NextRequest, context:{params:Promise<{id:stri
   const session=responseSession(request);
   const json=(body:unknown,status=200)=>session.finish(NextResponse.json(body,{status}));
   try {
-    const {client,user,active}=await businessAccess(request,session);
+    const {client,user,active}=await businessAccess(request, session, ["GET","HEAD"].includes(request.method) ? "read" : "ai");
     const id=z.uuid().parse((await context.params).id);
     if(request.nextUrl.searchParams.size) throw new ApiError(400,"INVALID_QUERY");
     const {operation}=z.strictObject({operation:z.uuid()}).parse(await readBody(request));
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const session = responseSession(request);
   const json = (body: unknown, status = 200) => session.finish(NextResponse.json(body, {status}));
   try {
-    const {client, active} = await businessAccess(request, session);
+    const {client, active} = await businessAccess(request, session, ["GET","HEAD"].includes(request.method) ? "read" : "ai");
     const id = z.uuid().parse((await context.params).id);
     const params = request.nextUrl.searchParams;
     if (params.size !== new Set(params.keys()).size) throw new ApiError(400, "INVALID_QUERY");

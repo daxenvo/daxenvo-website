@@ -59,7 +59,7 @@ export async function bookingApi(request:NextRequest,requestId:string) {
   const session=responseSession(request);
   const json=(value:unknown,status=200)=>session.finish(NextResponse.json(value,{status}));
   try {
-    const {client,active,user}=await businessAccess(request,session);
+    const {client,active,user}=await businessAccess(request, session, "booking");
     id.parse(requestId);
     const tenant=active.company_id;
     const target=await client.from("quote_requests").select("id").eq("company_id",tenant).eq("id",requestId).maybeSingle();

@@ -8,6 +8,8 @@ Point de départ : branche J6 au commit `625f3f497cb633dac525fec221e611c2a0a96fe
 
 Prérequis : Node.js 22+ (24.22.1 utilisé), npm et les fichiers J6 adjacents. Les versions directes sont figées, `package-lock.json` verrouille les dépendances transitives. Aucune police ni image distante n'est requise.
 
+Depuis J14-2, les routes Next.js vérifient un compteur PostgreSQL partagé. Une configuration absente produit HTTP 503. Le guide décrit les paramètres serveur, les limites par opération et l’exécution des tests avec un cluster local jetable. [Admission HTTP J14-2](validation/J14-2-rate.md)
+
 Depuis la racine du dépôt :
 
 ```bash
