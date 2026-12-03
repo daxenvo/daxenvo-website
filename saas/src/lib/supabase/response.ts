@@ -19,10 +19,21 @@ export function responseSession(request: NextRequest) {
     for (const [key, value] of Object.entries(sdkHeaders))
       headers.set(key, value);
   };
+  // undefined = no upstream 429; null = throttled without a usable delay.
+  let retryAfter: string | null | undefined;
+  function onRateLimit(value: string | null) {
+    retryAfter = value !== null && (/^\d+$/.test(value) ||
+      (Number.isFinite(Date.parse(value)) && new Date(value).toUTCString() === value))
+      ? value : null;
+  }
   return {
     client: () =>
-      sessionClient({ getAll: () => request.cookies.getAll(), setAll }),
+      sessionClient({ getAll: () => request.cookies.getAll(), setAll }, onRateLimit),
     finish(response: NextResponse) {
+      if (retryAfter !== undefined) {
+        response = NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
+        if (retryAfter !== null) response.headers.set("Retry-After", retryAfter);
+      }
       headers.forEach((value, key) => response.headers.set(key, value));
       for (const { name, value, options } of writes)
         response.cookies.set(name, value, options);

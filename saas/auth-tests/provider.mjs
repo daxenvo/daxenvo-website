@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { businessReply } from "./business-provider.mjs";
 
 const accounts = new Map(
-  ["alice", "bob", "isolated", "offline"].map((name) => [
+  ["alice", "bob", "isolated", "offline", "limited-membership"].map((name) => [
     name,
     { id: randomUUID(), email: name + "@example.invalid" },
   ]),
@@ -42,6 +42,10 @@ createServer(async (request, response) => {
   const input = body ? JSON.parse(body) : {};
   if (url.pathname === "/auth/v1/token") {
     if (url.searchParams.get("grant_type") === "password") {
+      if (input.email === "limited-auth@example.invalid") {
+        response.setHeader("Retry-After", "0");
+        return reply(429, { msg: "private upstream detail" });
+      }
       const user = [...accounts.values()].find(
         (account) => account.email === input.email,
       );
@@ -83,6 +87,9 @@ createServer(async (request, response) => {
       companies: { name },
     });
     switch (session.user.email.split("@")[0]) {
+      case "limited-membership":
+        response.setHeader("Retry-After", "invalid delay");
+        return reply(429, {code:"RATE_LIMITED"});
       case "offline":
         return reply(403, { code: "42501", message: "Unavailable" });
       case "isolated":
@@ -95,6 +102,15 @@ createServer(async (request, response) => {
       case "bob":
         return reply(200, [member(beta, "Entreprise Beta", "member")]);
     }
+  }
+  const prospectFilter = url.searchParams.get("id");
+  if (url.pathname === "/rest/v1/prospects" && (
+    prospectFilter === "eq.40000000-0000-4000-8000-000000000001" ||
+    prospectFilter === "eq.40000000-0000-4000-8000-000000000002"
+  )) {
+    if (prospectFilter.endsWith("1")) response.setHeader("Retry-After", "Fri, 31 Dec 2032 23:59:59 GMT");
+    response.setHeader("X-Upstream-Private", "fixture");
+    return reply(429, {code:"RATE_LIMITED", message:"private upstream detail"});
   }
   if (url.pathname.startsWith("/rest/v1/")) return businessReply(request, url, input, reply, session.user.id);
   return reply(404, {});

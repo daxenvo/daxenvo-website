@@ -33,7 +33,7 @@ export function configuration() {
   return { url: url.toString(), key };
 }
 
-export function sessionClient(cookies: CookieMethodsServer) {
+export function sessionClient(cookies: CookieMethodsServer, onRateLimit?: (retryAfter: string | null) => void) {
   const { url, key } = configuration();
   return createServerClient(url, key, {
     cookies,
@@ -44,7 +44,12 @@ export function sessionClient(cookies: CookieMethodsServer) {
       path: "/",
     },
     global: {
-      fetch: (url, init) => fetch(url, { ...init, cache: "no-store" }),
+      fetch: async (url, init) => {
+        const response = await fetch(url, { ...init, cache: "no-store" });
+        // The SDK exposes the status but drops the upstream response headers.
+        if (response.status === 429) onRateLimit?.(response.headers.get("Retry-After"));
+        return response;
+      },
     },
   });
 }
