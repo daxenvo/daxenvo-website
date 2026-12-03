@@ -80,8 +80,75 @@ revoke all on function daxenvo_rate.check_rest() from public,anon,authenticated,
 grant usage on schema daxenvo_rate to anon,authenticated,service_role;
 grant execute on function daxenvo_rate.check_rest() to anon,authenticated,service_role;
 revoke create on schema daxenvo_rate from daxenvo_rate_meter;
-revoke daxenvo_rate_meter from current_user;
 revoke all on all tables in schema daxenvo_rate from public,anon,authenticated,service_role,daxenvo_rate_runtime;
 revoke all on function daxenvo_rate.admit(text,text,text) from public,anon,authenticated,service_role;
 grant execute on function daxenvo_rate.admit(text,text,text) to daxenvo_rate_runtime;
+-- Keep ownership rights until the final function ACL has been applied.
+revoke daxenvo_rate_meter from current_user;
+
+-- Errors, rather than ASSERT (which can be disabled), abort the entire migration.
+do $verify$
+declare
+  meter oid := 'daxenvo_rate_meter'::regrole;
+  runtime oid := 'daxenvo_rate_runtime'::regrole;
+  installer oid := current_user::regrole;
+  clients oid[] := array['anon'::regrole,'authenticated'::regrole,'service_role'::regrole]::oid[];
+  admit_fn oid := 'daxenvo_rate.admit(text,text,text)'::regprocedure;
+  hook_fn oid := 'daxenvo_rate.check_rest()'::regprocedure;
+  subject oid;
+  tbl oid;
+begin
+  -- PG17 gives the non-superuser creator an administrative-only grant from the
+  -- bootstrap superuser. It must not confer INHERIT or SET ROLE.
+  if exists (select from pg_roles where oid in (meter,runtime) and
+      (rolcanlogin or rolinherit or rolbypassrls or rolsuper or rolcreaterole or rolcreatedb or rolreplication))
+    or exists (select from pg_auth_members m where m.member in (meter,runtime)
+      or (m.roleid in (meter,runtime) and not (
+        m.member=installer and m.admin_option and not m.inherit_option and not m.set_option
+        and exists (select from pg_roles g where g.oid=m.grantor and g.rolsuper)))) then
+    raise exception '012: unsafe role attributes or membership';
+  end if;
+
+  if (select nspowner<>installer from pg_namespace where oid='daxenvo_rate'::regnamespace)
+    or exists (select from pg_proc where oid in (admit_fn,hook_fn)
+      and (proowner<>meter or not prosecdef or not coalesce(proconfig @> array['search_path=""'],false))) then
+    raise exception '012: unexpected owner or function security context';
+  end if;
+
+  -- Check grantees themselves, including PUBLIC (OID zero), before checking inherited rights.
+  if exists (select from pg_proc p, lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+    where p.oid in (admit_fn,hook_fn) and a.grantee<>meter and
+      (a.is_grantable or case when p.oid=admit_fn then a.grantee<>runtime
+                            else a.grantee<>all(clients) end)) then
+    raise exception '012: unexpected function ACL';
+  end if;
+  if exists (select from pg_roles r where not r.rolsuper and
+    (has_function_privilege(r.oid,admit_fn,'EXECUTE') <> (r.oid in (meter,runtime))
+    or has_function_privilege(r.oid,hook_fn,'EXECUTE') <>
+       (r.oid=meter or exists (select from unnest(clients) c where pg_has_role(r.oid,c,'USAGE'))))) then
+    raise exception '012: incorrect effective EXECUTE';
+  end if;
+
+  foreach subject in array clients || array[runtime,meter] loop
+    if not has_schema_privilege(subject,'daxenvo_rate','USAGE') or
+       has_schema_privilege(subject,'daxenvo_rate','CREATE') then
+      raise exception '012: incorrect effective schema privilege';
+    end if;
+  end loop;
+  foreach tbl in array array['daxenvo_rate.counter'::regclass,'daxenvo_rate.policy'::regclass] loop
+    if (select relowner<>installer or not relrowsecurity from pg_class where oid=tbl) then
+      raise exception '012: incorrect table owner or RLS';
+    end if;
+    -- Also inspect roles these clients can assume explicitly through SET ROLE.
+    for subject in select r.oid from pg_roles r where exists (
+      select from unnest(clients || array[runtime]) client where pg_has_role(client,r.oid,'SET')
+    ) loop
+      if has_table_privilege(subject,tbl,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+        or has_any_column_privilege(subject,tbl,'SELECT,INSERT,UPDATE,REFERENCES') then
+        raise exception '012: client or runtime has table access';
+      end if;
+    end loop;
+  end loop;
+end
+$verify$;
 commit;
