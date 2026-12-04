@@ -44,6 +44,7 @@ before(async () => {
   await db.exec(await sqlFile("../migrations/005_appointment_booking.sql"));
   await db.exec(await sqlFile("../migrations/006_client_dashboard.sql"));
   await db.exec(await sqlFile("../migrations/011_followup_rpc_not_found.sql"));
+  await db.exec(await sqlFile("../migrations/012_http_rate_limits.sql"));
   await db.exec(await sqlFile("./tenant-isolation.sql"));
   await db.query("insert into auth.users(id) values ($1), ($2), ($3)", [
     alice,
@@ -538,11 +539,11 @@ test("J9 — aucun paramètre personnalisé dans la définition des fonctions pr
   }
 });
 
-async function bookingFixture() {
+async function bookingFixture(company=a) {
   const binding=randomUUID(), key=createHash("sha256").update(randomUUID()).digest();
-  const {rows:[request]}=await db.query("select id from public.quote_requests where company_id=$1",[a]);
-  await db.query("insert into daxenvo_private.booking_calendar(company_id,binding,writer_digest) values($1,$2,$3)",[a,binding,key]);
-  async function command(command,fields={},user=bob,tenant=a,target=request.id) {
+  const {rows:[request]}=await db.query("select id from public.quote_requests where company_id=$1",[company]);
+  await db.query("insert into daxenvo_private.booking_calendar(company_id,binding,writer_digest) values($1,$2,$3)",[company,binding,key]);
+  async function command(command,fields={},user=bob,tenant=company,target=request.id) {
     await signIn(user);
     const message=JSON.stringify({purpose:"booking.v1",nonce:randomUUID(),binding,command,fields:command==="reserve"?{invitee_hash:"01".repeat(32),...fields}:fields,actor:user,company:tenant,request:target,expires:Math.floor(Date.now()/1000)+45});
     const signature=createHmac("sha256",key).update(message).digest("hex");
@@ -581,6 +582,79 @@ test("J10 — proposition, réservation unique, observation, déplacement et ann
   await command("observe",{...proof,revision:cancel.booking.revision,status:"cancelled",updated:"2029-01-03T00:00:00Z"});
   assert.equal((await db.query("select id from appointments where id=$1",[id])).rows.length,0);
   assert.equal(await follow(),"opt_out");
+});
+test("J14 — réservation externe acquise, observation limitée, synchronisation sans double effet", async () => {
+  const {command, slot} = await bookingFixture();
+  const {booking: {id}} = await command("propose", slot);
+  await db.exec("reset role");
+  const other=await bookingFixture(b);
+  let creations = 0;
+  let providerObservation;
+  // Real SQL for both admission boundaries. The savepoint models one PostgREST RPC transaction.
+  async function rpc(cmd, fields) {
+    await signIn(bob);
+    await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({role:"authenticated", sub:bob})]);
+    await db.exec("savepoint rest_rpc");
+    try {
+      await db.query("select daxenvo_rate.check_rest()");
+      const result = await command(cmd, fields);
+      await db.exec("release rest_rpc");
+      return result;
+    } catch (error) {
+      await db.exec("rollback to rest_rpc; release rest_rpc");
+      throw error;
+    }
+  }
+  async function admitNext() {
+    await db.exec("reset role; set local role daxenvo_rate_runtime");
+    const {rows:[r]} = await db.query("select daxenvo_rate.admit('booking',$1,$2) as delay",[bob,a]);
+    return r.delay;
+  }
+  await db.exec("reset role; update daxenvo_rate.policy set individual=5 where operation='rest_write'; update daxenvo_rate.policy set individual=3 where operation='booking'");
+  // Keep the assertions in one fixed window until the simulated renewal.
+  const seconds=new Date().getUTCSeconds();
+  if (seconds >= 55) await new Promise(resolve=>setTimeout(resolve,(61-seconds)*1000));
+  // Existing traffic leaves two Next admissions and one REST admission.
+  assert.equal(await admitNext(),0);
+  await db.exec("reset role");
+  await db.query("select daxenvo_rate.admit('rest_write',$1,$1) from generate_series(1,4)",[bob]);
+  assert.equal(await admitNext(),0);
+  assert.equal((await rpc("reserve",{id})).dispatch,true);
+  creations++;
+  providerObservation={status:"confirmed",reference:"fixture/invitee",start:slot.start,minutes:30,updated:new Date().toISOString()};
+  const denied = {code:"PGRST", message:/RATE_LIMITED/};
+  await assert.rejects(rpc("observe",{id,revision:2,...providerObservation}),denied);
+  await db.exec("reset role");
+  assert.deepEqual((await db.query("select state,reference,revision from daxenvo_private.bookings where id=$1",[id])).rows,
+    [{state:"pending",reference:null,revision:2}]);
+  assert.equal((await db.query("select id from appointments where id=$1",[id])).rows.length,0);
+  assert.equal(await admitNext(),0);
+  await assert.rejects(rpc("sync",{id}),denied);
+  assert.ok(await admitNext()>0);
+  await db.exec("reset role");
+  assert.deepEqual((await db.query("select operation,hits from daxenvo_rate.counter where scope='individual' order by operation")).rows,
+    [{operation:"booking",hits:3},{operation:"rest_write",hits:5}]);
+  // New window and sufficient RPC capacity for both the claim and the observation.
+  await db.exec("update daxenvo_rate.counter set minute=minute-1");
+  await db.exec("savepoint foreign_request");
+  await assert.rejects(command("sync",{id},bob,b),{code:"42501"});
+  await db.exec("rollback to foreign_request");
+  await assert.rejects(other.command("sync",{id},alice),{code:"PT404"});
+  await db.exec("rollback to foreign_request; release foreign_request");
+  assert.equal(await admitNext(),0);
+  if ((await rpc("reserve",{id})).dispatch) creations++;
+  for (let i=0;i<2;i++) {
+    assert.equal(await admitNext(),0);
+    const claim=await rpc("sync",{id});
+    assert.equal(claim.dispatch,false);
+    const saved=await rpc("observe",{id,revision:claim.booking.revision,...providerObservation});
+    assert.equal(saved.booking.state,"confirmed");
+    assert.equal(saved.booking.revision,3);
+  }
+  await db.exec("reset role");
+  assert.equal(creations,1);
+  assert.deepEqual((await db.query("select company_id from appointments where id=$1",[id])).rows,[{company_id:a}]);
+  assert.equal((await db.query("select day_used from daxenvo_private.booking_calendar where company_id=$1",[a])).rows[0].day_used,1);
 });
 test("J10 — deux propositions incompatibles et slot protégé pendant une panne",async()=>{
   const {command,slot}=await bookingFixture();

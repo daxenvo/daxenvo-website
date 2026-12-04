@@ -84,3 +84,19 @@ cluster éphémère, Auth et les données commerciales simulés, sans clé fourn
 les contrats historiques avec des limites de fixture élevées. Les réglages de test ne
 sont jamais envoyés à Supabase. L’installation distante de 012, les accès dédiés,
 le frontal, le hook et la validation de charge en préproduction restent à autoriser.
+
+## Réservation et refus après l’appel calendrier
+
+L’admission Next.js compte une requête par utilisateur et entreprise. Le hook
+PostgREST, lorsqu’il est activé, compte séparément les transactions d’écriture
+commises sous le JWT utilisateur, y compris les RPC signées émises par Next.js.
+Une réservation peut donc consommer plusieurs admissions REST. Aucun en-tête
+client ou serveur ne dispense une RPC de la limite. Le refus de la transaction
+d’observation conserve la prise en charge déjà enregistrée et le créneau.
+
+Après une tentative de création ou d’annulation suivie d’un refus de persistance
+429/503, la route conserve le statut et le Retry-After disponible, et indique
+`X-Daxenvo-Booking-Recovery: sync`. Le tableau de bord propose une synchronisation
+manuelle du même identifiant. Celle-ci repasse par les limites Next, REST et
+calendrier ainsi que les contrôles d’entreprise et de demande. Elle observe
+le fournisseur sans lui envoyer une nouvelle création ou annulation.

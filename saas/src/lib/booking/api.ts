@@ -58,6 +58,8 @@ async function slots(provider:CalendarProvider,command:Command,from:string,to:st
 export async function bookingApi(request:NextRequest,requestId:string) {
   const session=responseSession(request);
   const json=(value:unknown,status=200)=>session.finish(NextResponse.json(value,{status}));
+  // Once a dispatch is attempted its remote outcome can be uncertain, even on timeout.
+  let dispatched = false;
   try {
     const {client,active,user}=await businessAccess(request, session, "booking");
     id.parse(requestId);
@@ -111,6 +113,7 @@ export async function bookingApi(request:NextRequest,requestId:string) {
     try {
       let ref=b.reference;
       if(input.action==="reserve") {
+        dispatched = true;
         try {ref=await provider.reserve(b.id,{start:new Date(b.starts_at).toISOString(),minutes:b.duration_minutes},
           {name:input.name,email:input.email,zone:b.zone})} catch(e) {rejected=e instanceof CalendarError && e.rejected;throw e}
       }
@@ -120,6 +123,7 @@ export async function bookingApi(request:NextRequest,requestId:string) {
       if(input.action==="cancel"&&claim.dispatch&&observation.status==="confirmed") {
         // Cancel only the exact event that was current when this manager claimed the operation.
         if(observation.reference!==ref) throw new CalendarError("BOOKING_CHANGED",409);
+        dispatched = true;
         await provider.cancel(ref);
         observation=await provider.observe(b.id,ref,true,matchesEmail);
       }
@@ -137,6 +141,11 @@ export async function bookingApi(request:NextRequest,requestId:string) {
       if(e.status===429) response.headers.set("Retry-After",String(e.retryAfter));
       return response;
     }
-    return businessError(e,json);
+    const response = businessError(e,json);
+    if (dispatched && (response.status === 429 || response.status === 503)) {
+      // The signed claim is durable. Reconcile this booking after a fresh admission.
+      response.headers.set("X-Daxenvo-Booking-Recovery", "sync");
+    }
+    return response;
   }
 }

@@ -101,6 +101,8 @@ export const messages: Record<string, string> = {
   FORBIDDEN: "Votre rôle ne permet pas cette action.",
   NOT_FOUND: "Cet élément est introuvable dans votre entreprise.",
   INVALID_INPUT: "Vérifiez les champs du formulaire.",
+  BOOKING_SYNC_REQUIRED:
+    "La confirmation du calendrier reste à vérifier. Synchronisez ce rendez-vous avant toute nouvelle demande.",
   CALENDAR_NOT_CONFIGURED:
     "Le calendrier doit être configuré par un opérateur.",
   SLOT_UNAVAILABLE: "Ce créneau a déjà été pris.",
@@ -125,7 +127,11 @@ export function useWorkspaceApi() {
         body: body ? JSON.stringify(body) : undefined,
       });
       const data = response.status === 204 ? null : await response.json();
-      if (!response.ok) throw Error(data?.error ?? "UNAVAILABLE");
+      if (!response.ok) {
+        if (response.headers.get("X-Daxenvo-Booking-Recovery") === "sync")
+          throw Error("BOOKING_SYNC_REQUIRED");
+        throw Error(data?.error ?? "UNAVAILABLE");
+      }
       return data;
     },
     [company],
@@ -229,11 +235,15 @@ export function Action({
     message: "",
     error: false,
   });
+  const company = useContext(Tenant);
+  const bookingKey = JSON.stringify([company, path, fixed?.id, fixed?.action]);
+  const [unresolved, setUnresolved] = useState<string>();
+  const synchronize = unresolved === bookingKey;
   const lock = useRef(false),
     last = useRef({ input: "", id: "" });
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (lock.current || (confirm && !window.confirm(confirm))) return;
+    if (lock.current || (!synchronize && confirm && !window.confirm(confirm))) return;
     lock.current = true;
     setState({ busy: true, message: "", error: false });
     try {
@@ -248,7 +258,8 @@ export function Action({
           last.current = { input, id: crypto.randomUUID() };
         data.operation = last.current.id;
       }
-      const result = await api(path, method, empty ? undefined : data);
+      const result = await api(path, method, synchronize ? { action: "sync", id: fixed?.id } : empty ? undefined : data);
+      setUnresolved(undefined);
       last.current = { input: "", id: "" };
       onResult?.(result);
       if (createdIn && result?.data?.id) {
@@ -259,6 +270,8 @@ export function Action({
       router.refresh();
     } catch (error) {
       setState({ busy: false, message: errorText(error), error: true });
+      if (error instanceof Error && error.message === "BOOKING_SYNC_REQUIRED" && fixed?.id)
+        setUnresolved(bookingKey);
       if (error instanceof Error && error.message === "SOURCE_CHANGED")
         router.refresh();
     } finally {
@@ -268,9 +281,9 @@ export function Action({
   return (
     <form method="post" onSubmit={submit} className="client-form">
       <fieldset disabled={state.busy}>
-        {children}
+        {!synchronize && children}
         <button className="btn secondary" type="submit">
-          {state.busy ? "Traitement en cours…" : title}
+          {state.busy ? "Traitement en cours…" : synchronize ? "Synchroniser ce rendez-vous" : title}
         </button>
       </fieldset>
       {state.message && <Notice error={state.error}>{state.message}</Notice>}

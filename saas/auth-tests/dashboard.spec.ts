@@ -333,3 +333,36 @@ test("J13 — conseil simulé sur le dossier et conservation de la revue humaine
   await expect(panel.getByText(/Action recommandée/)).toContainText("préciser le budget");
   expect(calls).toBe(1);
 });
+
+test("J14 — après un refus de persistance le formulaire propose uniquement la synchronisation", async ({page})=>{
+  await login(page);
+  const target=await fixture(page), id=crypto.randomUUID();
+  const booking={id,title:"Visite",status:"proposed",start:"2030-05-15T12:00:00Z",minutes:30,
+    zone:"UTC",error:null,retry_at:null,cancellation_requested:false};
+  const calls:string[]=[];
+  await page.route("**/bookings", async route=>{
+    if(route.request().method()==="GET") return route.fulfill({json:{data:[booking],nextCursor:null}});
+    const input=route.request().postDataJSON();
+    calls.push(input.action);
+    if(input.action==="reserve") return route.fulfill({status:429,
+      headers:{"X-Daxenvo-Booking-Recovery":"sync","Retry-After":"1"},json:{error:"RATE_LIMITED"}});
+    expect(input).toEqual({action:"sync",id});
+    if(calls.length===2) return route.fulfill({status:429,json:{error:"RATE_LIMITED"}});
+    booking.status="confirmed";
+    return route.fulfill({json:{data:booking}});
+  });
+  await page.goto("/espace?vue=demandes&id="+target);
+  await page.getByRole("link",{name:"Réservations",exact:true}).click();
+  await page.getByLabel("Nom de l’invité").fill("Visiteur");
+  await page.getByLabel("E-mail de l’invité").fill("fixture@example.invalid");
+  page.on("dialog", dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Demander la réservation"}).click();
+  const sync=page.getByRole("button",{name:"Synchroniser ce rendez-vous"});
+  await expect(sync).toBeVisible();
+  expect(calls).toEqual(["reserve"]);
+  await sync.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("RATE_LIMITED");
+  await sync.click();
+  await expect(page.getByText(/Confirmé ·/)).toBeVisible();
+  expect(calls).toEqual(["reserve","sync","sync"]);
+});
