@@ -22,6 +22,7 @@ for (const sub of [alice,bob]) {
 }
 await db.exec(`
  create schema extensions;
+ grant usage on schema extensions to public;
  create extension pgcrypto with schema extensions;
  create role authenticated;
  create role anon;
@@ -36,7 +37,15 @@ for(const file of (await readdir(dir)).sort().filter(f=>/^00[1-6]/.test(f)))
   await db.exec(await readFile(dir+file,'utf8'));
 await db.exec(await readFile(dir+'012_http_rate_limits.sql','utf8'));
 const dsn=await db.provision();
-await db.exec(await readFile('local.sql','utf8'));
+await db.exec(`
+  create role local_operator createrole inherit bypassrls;
+  grant daxenvo_dashboard_reader to local_operator with admin true, inherit false, set false;
+  alter schema daxenvo_private owner to local_operator;
+  alter schema daxenvo_rate owner to local_operator;
+  alter schema public owner to local_operator;
+  alter default privileges for role local_operator in schema public grant execute on functions to service_role;
+`);
+await db.exec('set role local_operator;\n'+await readFile('local.sql','utf8')+'\nreset role;');
 await db.query("insert into daxenvo_private.proof_key values(1,$1,now()+interval '1 hour',false)",[key]);
 await db.query('insert into auth.users(id) values($1),($2)',[alice,bob]);
 for(const [tenant,name,actor] of [[a,'Alpha',alice],[b,'Beta',bob]]) {
@@ -47,6 +56,10 @@ for(const [tenant,name,actor] of [[a,'Alpha',alice],[b,'Beta',bob]]) {
     insert into quote_requests(company_id,prospect_id,title,description) select $1,id,$2,'Fictif' from p`,[tenant,name]);
 }
 await db.exec("update quote_requests set status='en_cours'");
+if (process.argv.includes('--integration')) {
+  const {integration}=await import('./integration.mjs');
+  return integration({db,dsn,key,jwtKey,tokens,a,b,alice,bob,proof});
+}
 if (process.argv.includes('--native')) {
   const {verifyNative}=await import('./native.mjs');
   return verifyNative({db,dsn,key,jwtKey,tokens,a,b,alice,bob,read,base,app,startNext,proof});

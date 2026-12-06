@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {setTimeout as wait} from 'node:timers/promises';
 
-export async function verifyNative({db,dsn,jwtKey,tokens,a,b,alice,bob,read,app,startNext,proof}) {
+export async function verifyNative({db,dsn,jwtKey,tokens,a,b,alice,bob,read,app,startNext,proof,integration}) {
   const sql=db.sql;
   const password=randomBytes(32).toString('hex');
   const port=new URL(dsn).port;
@@ -70,6 +70,7 @@ export async function verifyNative({db,dsn,jwtKey,tokens,a,b,alice,bob,read,app,
       if(await fetch(rest).catch(()=>null)) break;
       await wait(100);
     }
+    if (integration) return await integration({sql,send,insert,limited,counters,calls:()=>calls});
     next=startNext();
     let initial;
     for(let i=0;i<100&&!initial;i++){

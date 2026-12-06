@@ -160,6 +160,7 @@ export default async function Workspace({
               fallback={<Notice>Chargement des données…</Notice>}
             >
               <Screens
+                actor={user.id}
                 client={client}
                 tenant={active.company_id}
                 role={active.role}

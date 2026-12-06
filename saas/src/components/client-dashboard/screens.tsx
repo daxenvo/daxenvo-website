@@ -1,3 +1,4 @@
+import { signedActivity } from "@/lib/dashboard/activity";
 import { z } from "zod";
 import { Notice } from "@/components/notice";
 import { statusLabels } from "@/lib/domain/models";
@@ -129,16 +130,26 @@ function Activity({ data }: { data: z.infer<typeof activitySchema> }) {
     </section>
   );
 }
+async function activity(client: Client, actor: string, tenant: string) {
+  if (process.env.LOCAL_SIGNED_ACTIVITY !== "1")
+    return activitySchema.parse(await read(client, tenant, "activite"));
+  const result = await signedActivity(client, actor, tenant);
+  if (result.error) throw Error(result.error.code);
+  return activitySchema.parse(result.data);
+}
+
 async function Overview({
+  actor,
   client,
   tenant,
 }: {
+  actor: string;
   client: Client;
   tenant: string;
 }) {
   const [metrics, events] = await Promise.allSettled([
     read(client, tenant, "synthese").then((v) => metricsSchema.parse(v)),
-    read(client, tenant, "activite").then((v) => activitySchema.parse(v)),
+    activity(client, actor, tenant),
   ]);
   const cards: Array<[keyof z.infer<typeof metricsSchema>, string]> = [
     ["prospects", "Prospects"],
@@ -407,12 +418,14 @@ async function detail(client: Client, tenant: string, q: Query, role: Role) {
   );
 }
 export async function Screens({
+  actor,
   client,
   tenant,
   role,
   params,
   email,
 }: {
+  actor: string;
   client: Client;
   tenant: string;
   role: Role;
@@ -428,7 +441,7 @@ export async function Screens({
   async function renderScreen() {
     if (q.id && ["prospects", "demandes"].includes(q.vue))
       return await detail(client, tenant, q, role);
-    if (q.vue === "synthese") return await Overview({ client, tenant });
+    if (q.vue === "synthese") return await Overview({ actor, client, tenant });
     if (listViews.includes(q.vue))
       return (
         <Directory
@@ -440,7 +453,7 @@ export async function Screens({
       return (
         <>
           <Activity
-            data={activitySchema.parse(await read(client, tenant, "activite"))}
+            data={await activity(client, actor, tenant)}
           />
           <section className="panel client-panel">
             <h2>Conversations</h2>
