@@ -89,3 +89,22 @@ Résultats locaux sur deux entreprises fictives, Auth et services simulés :
   nouveau contrôle fournisseur. Une demande et un prospect par entreprise sous RLS.
 - Chromium ordinateur, relecture du lien et ouverture du détail. Activation
   mobile sur B. Quota local réduit, 429 et Retry-After. Aucun paiement ou envoi.
+
+## J15-5 • Parcours intégré
+
+Base 243df7954350acbe8c0d979b89035440a22fcb59. Après le build J15-4,
+lancer `node validation/j15/run.mjs --integrated` avec Chromium local.
+Un scénario Playwright réussi. Deux essais de mise au point interrompus
+avant le code : le test doit attendre la navigation vers l’inscription avant
+de remplir les champs également présents sur la connexion.
+
+Sans précréation d’entreprise, inscription et code simulé, propriétaire
+confirmé en SQL, fermeture de l’onglet et reprise à l’étape 3 dans la même
+session. Configuration terminée et trois services enregistrés. Activation
+accessible sans rechargement, demande retrouvée après rechargement par son
+identifiant, ville et prestation conformes en base. Neuf indicateurs affichés
+(1,1,1,0,0,0,0,0,0), déconnexion et redirection privée vers la connexion.
+013, 014, 015 et le script local d’activation appliqués ensemble en base jetable.
+Preuves complémentaires A/B, quotas, rollback et concurrence des étapes
+précédentes conservées sans rejeu. Auth et services simulés. Aucune preuve
+de livraison de courriel ni de connexion réelle. Activation hors migrations.

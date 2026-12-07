@@ -49,7 +49,8 @@ async function run(db) {
     await db.exec(await readFile(dir + file, "utf8"));
   const dsn = await db.provision();
   const port = new URL(dsn).port;
-  const activation = process.argv.includes("--activation");
+  const integrated = process.argv.includes("--integrated");
+  const activation = integrated || process.argv.includes("--activation");
   const token = activation ? secret() : "";
   if (activation) {
     const fixture = await readFile("../j15/activation.local.sql","utf8");
@@ -135,7 +136,10 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (services || process.argv.includes("--setup")) {
+    if (integrated) {
+      const { integratedJourney } = await import("./integrated.mjs");
+      await integratedJourney(sql, origin);
+    } else if (services || process.argv.includes("--setup")) {
       const { setup } = await import("./setup.mjs");
       await setup(sql, accounts, origin, services);
     } else await journey(sql, accounts, () => sent);
