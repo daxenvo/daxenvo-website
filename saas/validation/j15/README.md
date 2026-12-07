@@ -50,3 +50,24 @@ Le nom provient de companies. Les étapes validées sont conservées, les champs
 non enregistrés restent dans le formulaire. Une plage horaire locale commune
 aux jours sélectionnés, sans conversion UTC. Les seuils et horaires enregistrés
 ne déclenchent aucune action commerciale. Aucun test hébergé.
+
+## J15-3 • Services simulés
+
+Après compilation, lancer `node validation/j15/run.mjs --services` avec
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH. Même banc isolé avec 015.
+L’écran et la route exigent DAXENVO_LOCAL_SERVICES=simulation et l’URL
+Supabase locale exacte du banc. Seules les sélections et révisions sont
+persistées. Une vérification est ponctuelle et doit être renouvelée à la reprise.
+
+- Chromium (1280 puis 390 px) : enregistrement et vérification des trois
+  services, reprise après rechargement, panne simulée puis nouvelle vérification.
+- Adaptateur Calendly avec transport GET exclusivement sur boucle locale,
+  contrôle du type, du propriétaire et des créneaux. Contrat de création
+  de devis appliqué à un exemple de formulaire sans insertion. Disponibilité
+  simulée du canal e-mail sans message ni modification des préférences client.
+- Réponse d’une autre entreprise refusée, aucun identifiant fournisseur
+  renvoyé. Owner uniquement, rôles admin/member refusés, RLS A/B, origine
+  étrangère, entrées hors contrat et ancienne révision refusées.
+- Deux désactivations simultanées : 200/409. Limite write abaissée uniquement
+  dans le cluster jetable, 429 avec Retry-After sans requête supplémentaire
+  au simulateur. Aucun test de fournisseur distant ni activation opérationnelle.

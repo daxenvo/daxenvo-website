@@ -2,7 +2,7 @@ import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-export async function setup(sql, accounts, origin) {
+export async function setup(sql, accounts, origin, services) {
   const a = randomUUID(), b = randomUUID();
   await sql`insert into companies(id,name) values(${a},'Alpha'),(${b},'Beta')`;
   const browser = await chromium.launch({
@@ -28,6 +28,7 @@ export async function setup(sql, accounts, origin) {
         (await page.request.patch(api,{headers:{origin,"x-daxenvo-company":tenant},data:{revision,fields}})).status();
       return {page,patch,user};
     }
+    if (services) return await services.test({sql,account,a,b,url,origin});
     const {page,patch,user} = await account(a,"owner",1280);
     const beta = await account(b,"owner",390);
     const field = name => page.locator('[name="'+name+'"]');

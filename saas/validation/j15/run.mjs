@@ -45,13 +45,15 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014|015).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
   const dsn = await db.provision();
   const port = new URL(dsn).port;
+  const services = process.argv.includes("--services") ? await import("./services.mjs") : null;
   let sent = 0;
   const { server } = fixtures({
     accounts, secret: authKey, rest, start: new Date().toISOString(),
+    serviceProbe: services?.serviceProbe,
     async registration({ path, input, issue, reply }) {
       const email = input.email;
       let account = accounts.find(u => u.email === email);
@@ -114,6 +116,7 @@ async function run(db) {
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local_fixture",
 
 
+        DAXENVO_LOCAL_SERVICES: services ? "simulation" : "",
         LOCAL_SIGNED_ACTIVITY: "0",
         DAXENVO_AI_MODE: "disabled",
         OPENAI_API_KEY: "",
@@ -124,9 +127,9 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (process.argv.includes("--setup")) {
+    if (services || process.argv.includes("--setup")) {
       const { setup } = await import("./setup.mjs");
-      await setup(sql, accounts, origin);
+      await setup(sql, accounts, origin, services);
     } else await journey(sql, accounts, () => sent);
   } finally {
 

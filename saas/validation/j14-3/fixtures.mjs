@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createHmac, randomUUID } from "node:crypto";
 
 const calendar = "https://api.calendly.com";
-export function fixtures({ accounts, secret, host, eventType, start, rest, registration }) {
+export function fixtures({ accounts, secret, host, eventType, start, rest, registration, serviceProbe }) {
   const sessions = new Map();
   const meeting = calendar + "/scheduled_events/one";
   const type = calendar + "/event_types/" + eventType;
@@ -50,6 +50,7 @@ export function fixtures({ accounts, secret, host, eventType, start, rest, regis
     for await (const chunk of req) body += chunk;
     const input = body ? JSON.parse(body) : {};
     const path = req.url.split("?")[0];
+    if (serviceProbe && path.startsWith("/service/")) return serviceProbe(req,reply);
     if (path.startsWith("/calendar/")) {
       const uri = calendar + path.slice("/calendar".length);
       if (uri === type)

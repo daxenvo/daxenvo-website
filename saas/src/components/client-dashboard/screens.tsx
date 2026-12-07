@@ -1,3 +1,5 @@
+import { Services } from "./services";
+import { localServices } from "@/lib/dashboard/service-check";
 import { SetupWizard } from "./setup";
 import { signedActivity } from "@/lib/dashboard/activity";
 import { z } from "zod";
@@ -466,6 +468,9 @@ export async function Screens({
           </section>
         </>
       );
+    const services = role === "owner" && localServices()
+      ? await client.from("setup_services").select("service,selection,revision").eq("company_id",tenant)
+      : null;
     const setup = role === "owner"
       ? await client.from("company_setup").select().eq("company_id", tenant).maybeSingle()
       : null;
@@ -475,6 +480,9 @@ export async function Screens({
         {setup && (setup.error
           ? <Notice error>Impossible de charger votre configuration. Rechargez la page.</Notice>
           : <SetupWizard initial={setup.data} zones={["UTC", ...Intl.supportedValuesOf("timeZone")]} />)}
+        {services && (services.error
+          ? <Notice error>Impossible de charger les services. Rechargez la page.</Notice>
+          : <Services rows={services.data ?? []} />)}
         <section className="panel client-panel">
           <h2>Profil et collaborateurs</h2>
           <p>{email}</p>
