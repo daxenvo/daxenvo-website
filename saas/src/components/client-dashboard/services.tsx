@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Notice } from "@/components/notice";
 import { choices, type Setting, type Service } from "@/lib/dashboard/services";
@@ -9,6 +10,7 @@ const labels = {calendar:"Calendrier", intake:"Demandes entrantes", reply:"Canal
 
 function ServiceForm({service, initial}: {service: Service; initial?: Setting}) {
   const api = useWorkspaceApi();
+  const router = useRouter();
   const [saved,setSaved] = useState(initial);
   const [selection,setSelection] = useState(initial?.selection ?? "off");
   const [busy,setBusy] = useState(false);
@@ -25,6 +27,7 @@ function ServiceForm({service, initial}: {service: Service; initial?: Setting}) 
         service, action, revision:saved?.revision ?? null, ...(action==="save" ? {selection} : {}),
       });
       setSaved(result);
+      if (action === "save") router.refresh();
       setVerified(action === "verify");
     } catch (e) {
       const code = e instanceof Error ? e.message : "";

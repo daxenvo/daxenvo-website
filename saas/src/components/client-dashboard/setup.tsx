@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import type { Setup } from "@/lib/dashboard/setup";
 import { Notice } from "@/components/notice";
@@ -17,6 +18,7 @@ function resume(data: Setup | null) {
 
 export function SetupWizard({ initial, zones }: { initial: Setup | null; zones: string[] }) {
   const api = useWorkspaceApi();
+  const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [step, setStep] = useState(resume(initial));
   const [error, setError] = useState("");
@@ -53,6 +55,7 @@ export function SetupWizard({ initial, zones }: { initial: Setup | null; zones: 
         revision: saved?.revision ?? 0, fields,
       });
       setSaved(next);
+      router.refresh();
       move(step + 1, true);
     } catch (e) {
       setError(e instanceof Error && e.message === "STALE_SETUP"

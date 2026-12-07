@@ -71,3 +71,21 @@ persistées. Une vérification est ponctuelle et doit être renouvelée à la re
 - Deux désactivations simultanées : 200/409. Limite write abaissée uniquement
   dans le cluster jetable, 429 avec Retry-After sans requête supplémentaire
   au simulateur. Aucun test de fournisseur distant ni activation opérationnelle.
+
+## J15-4 • Activation de découverte
+
+Après compilation, `node validation/j15/run.mjs --activation` avec Chromium
+local. Le banc installe activation.local.sql uniquement sur le cluster jetable.
+Le serveur reçoit une valeur aléatoire éphémère, dont seul le condensat est
+placé dans la fonction locale. Aucune migration hébergée. La preuve d’activation
+est conservée même si la demande est ensuite retirée, sans la recréer au rejeu.
+
+Résultats locaux sur deux entreprises fictives, Auth et services simulés :
+- Prérequis incomplets ou révisions étrangères refusés, admin et membre 403,
+  insertion directe refusée même au propriétaire sans preuve serveur.
+- Indisponibilité simulée puis panne injectée à l’insertion du devis, aucune
+  ligne résiduelle dans les trois tables. Reprise réussie après levée de la panne.
+- Deux appels simultanés, 201 et 200 avec le même identifiant. Rejeu sans
+  nouveau contrôle fournisseur. Une demande et un prospect par entreprise sous RLS.
+- Chromium ordinateur, relecture du lien et ouverture du détail. Activation
+  mobile sur B. Quota local réduit, 429 et Retry-After. Aucun paiement ou envoi.

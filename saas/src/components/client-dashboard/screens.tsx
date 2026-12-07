@@ -1,3 +1,4 @@
+import { Activation } from "./activation";
 import { Services } from "./services";
 import { localServices } from "@/lib/dashboard/service-check";
 import { SetupWizard } from "./setup";
@@ -474,6 +475,9 @@ export async function Screens({
     const setup = role === "owner"
       ? await client.from("company_setup").select().eq("company_id", tenant).maybeSingle()
       : null;
+    const activation = services && process.env.LOCAL_ACTIVATION_TOKEN
+      ? await client.from("local_activation").select("request_id").eq("company_id",tenant).maybeSingle()
+      : null;
     const s = settingsSchema.parse(await read(client, tenant, "parametres"));
     return (
       <>
@@ -483,6 +487,9 @@ export async function Screens({
         {services && (services.error
           ? <Notice error>Impossible de charger les services. Rechargez la page.</Notice>
           : <Services rows={services.data ?? []} />)}
+        {activation && (activation.error || setup?.error || services?.error
+          ? <Notice error>État de l’activation indisponible.</Notice>
+          : <Activation profile={setup?.data} rows={services?.data ?? []} request={activation.data?.request_id} />)}
         <section className="panel client-panel">
           <h2>Profil et collaborateurs</h2>
           <p>{email}</p>

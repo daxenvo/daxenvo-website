@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -49,7 +49,14 @@ async function run(db) {
     await db.exec(await readFile(dir + file, "utf8"));
   const dsn = await db.provision();
   const port = new URL(dsn).port;
-  const services = process.argv.includes("--services") ? await import("./services.mjs") : null;
+  const activation = process.argv.includes("--activation");
+  const token = activation ? secret() : "";
+  if (activation) {
+    const fixture = await readFile("../j15/activation.local.sql","utf8");
+    await db.exec(fixture.replace("__LOCAL_DIGEST__",createHash("sha256").update(token).digest("hex")));
+  }
+  const services = activation ? await import("./activation.mjs")
+    : process.argv.includes("--services") ? await import("./services.mjs") : null;
   let sent = 0;
   const { server } = fixtures({
     accounts, secret: authKey, rest, start: new Date().toISOString(),
@@ -116,6 +123,7 @@ async function run(db) {
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local_fixture",
 
 
+        LOCAL_ACTIVATION_TOKEN: token,
         DAXENVO_LOCAL_SERVICES: services ? "simulation" : "",
         LOCAL_SIGNED_ACTIVITY: "0",
         DAXENVO_AI_MODE: "disabled",
