@@ -27,3 +27,26 @@ pour le rôle dédié, la confirmation obligatoire des e-mails, le modèle Supab
 Confirm signup avec {{ .Token }} et les quotas Auth. Vérifier le code signup
 sur le vrai service, y compris expiration et renvoi. Ces réglages et la migration
 013 ne sont pas appliqués à distance. La cible provisoire est la vue Paramètres.
+
+## J15-2 • Configuration initiale
+
+Après le build, lancer `node validation/j15/run.mjs --setup` avec
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH pointant vers Chromium. Ce mode utilise
+la migration additive 014 sur un cluster jetable, sans hook. Auth simulée,
+serveur Next.js compilé, Chromium 143, PostgREST et PostgreSQL locaux.
+Le scénario s’appuie sur les entreprises et propriétaires fictifs précréés.
+
+Résultats observés :
+- Saisie à 1280 puis 390 px, reprise aux étapes 2 et 3 après rechargement,
+  synthèse finale relue et égalité de tous les champs en SQL à la révision 4.
+- Sept entrées invalides refusées, contexte obsolète refusé en 409.
+- Admin et membre sans assistant, écriture API interdite (403), aucune ligne
+  accessible sous leur identité SQL. Chaque propriétaire voit une seule ligne,
+  zéro modification croisée dans les deux sens.
+- Deux sauvegardes sur la même révision donnent 200 et 409. Une seule révision
+  supplémentaire, horaires préservés et entreprise B inchangée.
+
+Le nom provient de companies. Les étapes validées sont conservées, les champs
+non enregistrés restent dans le formulaire. Une plage horaire locale commune
+aux jours sélectionnés, sans conversion UTC. Les seuils et horaires enregistrés
+ne déclenchent aucune action commerciale. Aucun test hébergé.

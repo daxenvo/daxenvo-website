@@ -1,3 +1,4 @@
+import { SetupWizard } from "./setup";
 import { signedActivity } from "@/lib/dashboard/activity";
 import { z } from "zod";
 import { Notice } from "@/components/notice";
@@ -465,9 +466,15 @@ export async function Screens({
           </section>
         </>
       );
+    const setup = role === "owner"
+      ? await client.from("company_setup").select().eq("company_id", tenant).maybeSingle()
+      : null;
     const s = settingsSchema.parse(await read(client, tenant, "parametres"));
     return (
       <>
+        {setup && (setup.error
+          ? <Notice error>Impossible de charger votre configuration. Rechargez la page.</Notice>
+          : <SetupWizard initial={setup.data} zones={["UTC", ...Intl.supportedValuesOf("timeZone")]} />)}
         <section className="panel client-panel">
           <h2>Profil et collaborateurs</h2>
           <p>{email}</p>

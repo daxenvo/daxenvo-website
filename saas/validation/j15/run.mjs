@@ -45,7 +45,7 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
   const dsn = await db.provision();
   const port = new URL(dsn).port;
@@ -124,7 +124,10 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    await journey(sql, accounts, () => sent);
+    if (process.argv.includes("--setup")) {
+      const { setup } = await import("./setup.mjs");
+      await setup(sql, accounts, origin);
+    } else await journey(sql, accounts, () => sent);
   } finally {
 
     server.close();
