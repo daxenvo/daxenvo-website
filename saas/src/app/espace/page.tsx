@@ -89,6 +89,19 @@ export default async function Workspace({
       </AccessForm>
     </>
   );
+  if (!companies.length && user.email_confirmed_at && user.email)
+    return (
+      <AccessPanel title="Créer votre entreprise">
+        {params.etat === "CREATION" && <Notice error>Création non confirmée. Vérifiez le nom puis réessayez sans risque de doublon.</Notice>}
+        <form action="/auth/creation" method="post">
+          <label className="field"><span>Nom de l’entreprise</span>
+            <input name="name" autoComplete="organization" minLength={2} maxLength={160} required />
+          </label>
+          <button className="btn primary">Créer mon espace</button>
+        </form>
+        {select}
+      </AccessPanel>
+    );
   if (!active)
     return (
       <AccessPanel title="Accès interdit">

@@ -24,7 +24,7 @@ export async function POST(
     request.nextUrl.protocol + "//" + request.headers.get("host")
   )
     return session.finish(new NextResponse("Origine refusée", { status: 403 }));
-  if (!["connexion", "deconnexion", "entreprise"].includes(operation))
+  if (!["connexion", "deconnexion", "entreprise", "inscription", "verification", "creation"].includes(operation))
     return session.finish(new NextResponse(null, { status: 404 }));
   if (
     request.headers.get("content-type")?.split(";")[0] !==
@@ -36,7 +36,7 @@ export async function POST(
     return session.finish(response);
   };
   try {
-    if (operation === "connexion")
+    if (["connexion", "inscription", "verification"].includes(operation))
       await admit("login",clientNetwork(request.headers,process.env.DAXENVO_INGRESS_SECRET),"site");
     const client = session.client();
     if (operation === "deconnexion") {
@@ -46,6 +46,38 @@ export async function POST(
     }
     // Bound the encoded bytes before decoding credentials (including percent-encoded Unicode).
     const form = new URLSearchParams(await readBoundedText(request, 65536));
+    if (operation === "inscription" || operation === "verification") {
+      const verify = operation === "verification";
+      const page = verify ? "/inscription?etape=code&" : "/inscription?";
+      const fail = (reason: string) => session.finish(redirect(page + "erreur=" + reason));
+      const email = z.email().max(254).safeParse(form.get("email")?.trim().toLowerCase());
+      if (!email.success) return fail("saisie");
+      await admit("account", email.data, "site");
+      if (verify) {
+        const token = form.get("code")?.trim();
+        if (!token || !/^[0-9]{6,10}$/.test(token)) return fail("saisie");
+        const { data, error } = await client.auth.verifyOtp({
+          email: email.data, token, type: "signup",
+        });
+        if (error || !data.session) return fail(error && error.status && error.status >= 500 ? "service" : "saisie");
+        const user = await verifiedUser(client);
+        if (!user.email_confirmed_at || user.email?.toLowerCase() !== email.data || user.id !== data.user?.id)
+          return clearCompany(redirect("/connexion?etat=UNAUTHENTICATED"));
+        return clearCompany(redirect("/espace"));
+      }
+      const password = form.get("password");
+      if (!password || password.length < 12 || Buffer.byteLength(password) > 72)
+        return fail("saisie");
+      const { data, error } = await client.auth.signUp({ email: email.data, password });
+      if (data.session) {
+        // Fail closed if the provider silently auto-confirms email.
+        await client.auth.signOut({scope: "local"});
+        return fail("service");
+      }
+      if (error?.code === "weak_password") return fail("saisie");
+      if (error && (!error.status || error.status >= 500)) return fail("service");
+      return session.finish(redirect("/inscription?etape=code"));
+    }
     if (operation === "connexion") {
       const email = z.email().max(320).safeParse(form.get("email"));
       const password = z
@@ -72,6 +104,18 @@ export async function POST(
       return clearCompany(redirect("/espace"));
     }
     const user = await verifiedUser(client);
+    if (operation === "creation") {
+      if (!user.email_confirmed_at || !user.email || user.is_anonymous)
+        return session.finish(new NextResponse(null, {status: 403}));
+      await admit("account", user.id, "site");
+      const name = z.string().trim().min(2).max(160).regex(/^[^\p{Cc}]+$/u).safeParse(form.get("name"));
+      if (!name.success || [...form.keys()].length !== 1)
+        return session.finish(redirect("/espace?etat=CREATION"));
+      const { data, error } = await client.rpc("create_first_company", { company_name: name.data });
+      if (error || !z.uuid().safeParse(data).success)
+        return session.finish(redirect("/espace?etat=CREATION"));
+      return clearCompany(redirect("/espace?vue=parametres"));
+    }
     const candidate = z.uuid().safeParse(form.get("company_id"));
     if (!candidate.success)
       return session.finish(redirect("/espace?etat=FORBIDDEN"));

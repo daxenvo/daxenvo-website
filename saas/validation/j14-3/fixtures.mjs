@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createHmac, randomUUID } from "node:crypto";
 
 const calendar = "https://api.calendly.com";
-export function fixtures({ accounts, secret, host, eventType, start, rest }) {
+export function fixtures({ accounts, secret, host, eventType, start, rest, registration }) {
   const sessions = new Map();
   const meeting = calendar + "/scheduled_events/one";
   const type = calendar + "/event_types/" + eventType;
@@ -95,6 +95,8 @@ export function fixtures({ accounts, secret, host, eventType, start, rest }) {
         return reply(200, { collection: [guest] });
       return reply(404, {});
     }
+    if (registration && ["/auth/v1/signup", "/auth/v1/verify"].includes(path))
+      return registration({ path, input, issue, reply });
     if (path === "/auth/v1/token") {
       const account = accounts.find((u) => u.email === input.email);
       return account && input.password === "test-only"

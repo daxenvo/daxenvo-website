@@ -64,6 +64,7 @@ export default async function Login({
           Se connecter
         </button>
       </form>
+      <Link href="/inscription">Créer un compte</Link>
       <Link href="/fr/tableau-de-bord" prefetch={false}>
         Explorer la démonstration
       </Link>
