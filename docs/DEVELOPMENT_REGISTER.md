@@ -1,0 +1,67 @@
+# Registre de suivi Daxenvo AI — J1 à J15
+
+Établi le 8 décembre 2026 à la suite des décisions de suivi des 7 et 8 décembre.
+Ce document conserve les acquis et les travaux obligatoires ; il ne remplace ni ne modifie la feuille de route officielle J1–J30.
+
+## Référence de développement
+
+- Branche de référence : `feature/j15-onboarding`.
+- Dernier commit fonctionnel J15 validé et publié : `cf4e48005b60ef5e3be7e6b22b9504c6940016fa`.
+- J1 à J15 clôturés en développement selon les validations disponibles, soit 15/30 jalons (50 % en nombre, pas en charge de travail ni en préparation à la production).
+- Prochaine mission fonctionnelle : J16-1, non commencée.
+- Le contrôle documentaire des J1–J15 a confirmé la cohérence générale du projet, sans rejeu exhaustif des tests ni vérification de tous les prompts historiques. Ne pas présenter cette appréciation comme une certification de chaque sous-objectif.
+- 17 fichiers de migrations SQL dans le dépôt ; 14 migrations installées dans daxenvo-dev lors de la vérification documentaire. 013–015 restent locales ; revérifier l'état réel avant intervention.
+
+## Réserves orange : travaux obligatoires ouverts
+
+Les trois jalons J9, J14 et J15 ont des acquis validés en développement mais des réserves à finaliser. Chaque ligne reste ouverte jusqu'à une preuve explicite. L'ordre proposé ci-dessous n'est pas une modification approuvée de la feuille de route ; confirmer le rattachement au moment du jalon. Ne pas attendre un jalon ultérieur si une réserve devient bloquante pour un développement ou un essai autorisé.
+
+| ID | Origine | Travail restant | Priorité | Preuve de clôture attendue | Rattachement proposé |
+| --- | --- | --- | --- | --- | --- |
+| R09-01 | J9 | Exécution permanente des relances | Élevée | Planification effective, exécution et reprise vérifiées en environnement autorisé, sans doublons | J19–J21 |
+| R09-02 | J9 | Envoi réel, détection des réponses et arrêt des relances selon les règles | Élevée | Parcours réel contrôlé, respect des oppositions, réponses et changements de statut | J19–J21 |
+| R14-01 | J14 | Protection du frontal et de l'origine Next.js | Critique | Contrôles d'accès et de débit vérifiés aussi sur les tentatives de contournement de l'origine | J27 |
+| R14-02 | J14 | Sécurisation des accès directs Supabase/PostgREST | Critique | Vérifications A/B, autorisations, quotas et refus des contournements sur le périmètre hébergé | J27 |
+| R14-03 | J14 | Finalisation du hook PostgREST et des protections HMAC | Critique | Configuration effective et périmètre de protection validés, concurrence/rejeu, rotation et retour arrière vérifiés ; pas d'activation sans accord | J27 |
+| R14-04 | J14 | Capacité et robustesse des compteurs | Élevée | Mesures de capacité, concurrence, latence, indisponibilité et limites documentées | J26 |
+| R14-05 | J14 | Nettoyage définitif des anciennes publications Cloudflare | Élevée | Inventaire et contrôle des accès aux publications résiduelles ; absence de ressources privées exposées ; traitement des risques résiduels | J27 |
+| R15-01 | J15 | Installation et validation hébergée des migrations 013–015 | Élevée | Migrations contrôlées dans l'environnement autorisé, intégrité, permissions et isolation A/B confirmées | J29 |
+| R15-02 | J15 | Inscription et confirmation réelle par e-mail | Élevée | Parcours Auth réel avec confirmation obligatoire, livraison, expiration, renvoi et quotas | J29 |
+| R15-03 | J15 | Connexions fournisseurs opérationnelles (calendrier, entrée des demandes, e-mail) | Élevée | Connexions réelles autorisées, données d'essai, isolation, reprise et erreurs vérifiées | J29 |
+| R15-04 | J15 | Activation réelle de l'espace entreprise | Élevée | Implémentation déployable, non dépendante du script de test local, activation autorisée et idempotente, sans activation factice | J29 |
+| R1415-01 | J14/J15 | Validation intégrée en préproduction | Critique | Parcours complet avec dépendances réelles autorisées, sécurité, quotas, récupération, absence de doublons et de fuite interentreprise | J29 |
+
+Aucune ligne n'est résolue par ce commit documentaire. Pour clôturer une réserve, conserver date, SHA, environnement, preuve et verdict ; ne jamais déduire une validation réelle d'une simulation.
+
+## Acquis et limites à conserver
+
+- J6–J8 : moteur de règles distinct de l'IA, architecture Next.js/TypeScript/PostgreSQL, authentification et isolation multiclient validées sur les périmètres testés.
+- J9–J11 : moteur de relances, rendez-vous et tableau de bord construits ; ne pas confondre tâches planifiées et messages réellement envoyés, ni simulation et connexion opérationnelle.
+- J12 : premier appel OpenAI autorisé réalisé sur données fictives ; clé révoquée selon la validation historique, IA désactivée à la clôture. Toute nouvelle activation exige un accord.
+- J13–J14 : démonstration et parcours commercial intégrés en développement ; réserves de sécurité ci-dessus.
+- J15 : inscription, création d'entreprise, configuration, trois services simulés, activation de découverte, première demande fictive, tableau de bord et déconnexion testés localement. Les paramètres sont persistés, mais ne pilotent pas encore toutes les fonctionnalités métier. Les migrations 013–015 et l'activation réelle restent à valider à distance.
+- Les objectifs d'autonomie, internationalisation et valeur commerciale restent à préserver. La validation commerciale auprès d'entreprises n'est pas démontrée dans les éléments de suivi disponibles.
+
+## Prochaine mission : J16-1 — Personnalisation métier avancée
+
+Les quatre objectifs doivent figurer explicitement dans le prompt :
+
+- Modification des prestations proposées par l'entreprise.
+- Critères de qualification propres à l'entreprise.
+- Paramètres commerciaux et préférences.
+- Adaptation effective des fonctionnalités existantes à ces paramètres.
+
+Réutiliser les paramètres et composants J15 ; préserver le comportement par défaut, l'historique, la cohérence des données et la qualification déterministe. Vérifier permissions, isolation A/B, quotas, persistance, validation et application effective. Respecter le design system.
+
+Le J16 est prévu pour la personnalisation métier, les collaborateurs, les rôles/permissions, l'attribution des dossiers et la validation finale. Ce découpage de travail est un cadrage, pas une autorisation de développer ou de modifier la feuille de route. Ne pas lancer J16 sans GO.
+
+## Références techniques
+
+- [Fondations J7](../saas/README.md)
+- [Qualification J6](../j6/README.md)
+- [Démonstration J13](../saas/validation/J13-demo.md)
+- [Admission HTTP J14-2](../saas/validation/J14-2-rate.md)
+- [Parcours intégré J14-3](../saas/validation/j14-3/README.md)
+- [Onboarding J15](../saas/validation/j15/README.md)
+
+La prochaine reprise doit vérifier la tête distante, y compris les commits documentaires postérieurs au dernier commit fonctionnel J15. Ne pas réutiliser un SHA obsolète comme base de travail.
