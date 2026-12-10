@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
@@ -45,8 +45,9 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014|015|016).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
+  const invitations = process.argv.includes("--invitations");
   const customization = process.argv.includes("--customization");
   const writer = customization ? secret() : "";
   if (customization) await sql`insert into daxenvo_private.qualification_writer(digest) values(sha256(convert_to(${writer},'UTF8')))`;
@@ -94,6 +95,7 @@ async function run(db) {
     return child;
   }
 
+  const mailbox = invitations ? await mkdtemp("/tmp/daxenvo-invites-") : "";
   try {
     await once(server.listen(3249, "127.0.0.1"), "listening");
     const api = launch(
@@ -127,6 +129,7 @@ async function run(db) {
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local_fixture",
 
 
+        DAXENVO_LOCAL_MAILBOX: mailbox,
         QUALIFICATION_WRITER_TOKEN: writer,
         LOCAL_ACTIVATION_TOKEN: token,
         DAXENVO_LOCAL_SERVICES: services ? "simulation" : "",
@@ -140,7 +143,11 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (customization) {
+    if (invitations) {
+      const suite=await import("../j16/invitations.mjs");
+      const { setup }=await import("./setup.mjs");
+      await setup(sql,accounts,origin,{test:ctx=>suite.test(ctx,mailbox)});
+    } else if (customization) {
       const suite = await import("../j16/customization.mjs");
       const { setup } = await import("./setup.mjs");
       await setup(sql, accounts, origin, suite);
@@ -153,6 +160,7 @@ async function run(db) {
     } else await journey(sql, accounts, () => sent);
   } finally {
 
+    if (mailbox) await rm(mailbox,{recursive:true,force:true});
     server.close();
     for (const { child, stopped } of children.reverse()) {
       child.kill("SIGTERM");

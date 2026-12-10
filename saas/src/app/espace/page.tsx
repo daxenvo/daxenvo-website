@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -99,6 +100,7 @@ export default async function Workspace({
           </label>
           <button className="btn primary">Créer mon espace</button>
         </form>
+        <Link href="/invitation">Accepter une invitation reçue</Link>
         {select}
       </AccessPanel>
     );

@@ -86,3 +86,22 @@ membre et anonyme. Contrôles de persistance et de révision, défaut J6 avant
 et après personnalisation, 429 sans nouvelle écriture, accès croisés refusés.
 Build avec typage, ESLint ciblé et cinq tests unitaires J6 réussis.
 Migration et parcours hébergés à valider avant production.
+
+### Résultat local du J16-2
+
+Base `05a5c3ef1db87639abca10bb6bac79ee099a6b7d`. La migration additive
+017 permet au propriétaire d’inviter un membre dans son entreprise et de
+révoquer une invitation en attente. Le code à usage unique expire après 24 h.
+Seul son condensat est conservé en base. La livraison locale utilise une
+boîte e-mail simulée privée. L’acceptation vérifie l’adresse confirmée du
+compte Auth connecté et enregistre l’adhésion et la consommation du code
+dans la même transaction. Une adhésion préexistante conserve son rôle.
+
+Validation ciblée avec `node validation/j15/run.mjs --invitations` depuis
+`saas/`, Chromium, Next.js, PostgREST et PostgreSQL locaux, Auth et courrier
+simulés. Les contrôles couvrent l’isolation A/B, les permissions, le rejet
+d’une adresse différente, la révocation, l’expiration, les invitations et
+acceptations concurrentes, le rejeu et le plafond de 20 émissions par heure
+et par entreprise. Build Next.js avec typage et ESLint ciblé réussis.
+La migration hébergée, la délivrabilité et le parcours avec Auth réel
+restent à valider avant production.

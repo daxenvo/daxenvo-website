@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Invitations } from "./invitations";
 import { Activation } from "./activation";
 import { Services } from "./services";
 import { localServices } from "@/lib/dashboard/service-check";
@@ -469,6 +471,10 @@ export async function Screens({
           </section>
         </>
       );
+    const invitations = role === "owner" && process.env.DAXENVO_LOCAL_MAILBOX
+      ? await client.from("team_invitations").select("id,recipient,state,expires_at").eq("company_id",tenant)
+        .eq("state","pending").gt("expires_at",new Date().toISOString()).order("issued_at",{ascending:false})
+      : null;
     const services = role === "owner" && localServices()
       ? await client.from("setup_services").select("service,selection,revision").eq("company_id",tenant)
       : null;
@@ -494,10 +500,12 @@ export async function Screens({
           <h2>Profil et collaborateurs</h2>
           <p>{email}</p>
           <p>
-            Les permissions actuelles donnent accès à votre propre adhésion. Les
-            autres collaborateurs et les invitations ne sont pas visibles.
+            <Link href="/invitation">Accepter une invitation reçue</Link>
           </p>
         </section>
+        {invitations && (invitations.error
+          ? <Notice error>Lecture des invitations indisponible.</Notice>
+          : <Invitations rows={invitations.data ?? []}/> )}
         <section className="panel client-panel">
           <h2>Calendrier</h2>
           <p>
