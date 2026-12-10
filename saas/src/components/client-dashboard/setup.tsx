@@ -37,6 +37,8 @@ export function SetupWizard({ initial, zones }: { initial: Setup | null; zones: 
     const form = new FormData(event.currentTarget);
     const fields: Record<string, unknown> = Object.fromEntries(form);
     if (step === 2) {
+      fields.custom_rules = form.has("custom_rules");
+      fields.review_all = form.has("review_all");
       fields.minimum_budget = Number(fields.minimum_budget);
       fields.urgent_days = Number(fields.urgent_days);
     }
@@ -76,6 +78,9 @@ export function SetupWizard({ initial, zones }: { initial: Setup | null; zones: 
         <p>{saved.city} · {saved.sector} — {saved.services}</p>
         <p>Budget minimum · {saved.minimum_budget} € · Urgence sous {saved.urgent_days} j</p>
         <p>{saved.weekdays?.map(n => days[n - 1]).join(", ")} · {saved.opens} – {saved.closes} ({saved.timezone})</p>
+        <p>Qualification · {saved.custom_rules ? "Critères de l’entreprise" : "Règles standard J6"}{saved.custom_rules && saved.review_all && " · Revue humaine systématique"}</p>
+        <button className="btn secondary" onClick={() => move(1)}>Modifier les prestations</button>
+        <button className="btn secondary" onClick={() => move(2)}>Modifier les critères commerciaux</button>
         <button className="btn secondary" onClick={() => move(0)}>Modifier la configuration</button>
       </> : <form key={step} className="client-form" onSubmit={submit}>
         <p>Chaque étape enregistrée est conservée. Revenez dans Paramètres pour reprendre.</p>
@@ -91,6 +96,9 @@ export function SetupWizard({ initial, zones }: { initial: Setup | null; zones: 
           </label>
         </>}
         {step === 2 && <>
+          <label><input type="checkbox" name="custom_rules" defaultChecked={saved?.custom_rules} /> Appliquer les critères de l’entreprise aux nouvelles qualifications J6</label>
+          <p>Une prestation hors catalogue ou un budget déclaré inférieur au minimum demande une clarification. Le seuil urgent s’applique aux délais exprimés en jours.</p>
+          <label><input type="checkbox" name="review_all" defaultChecked={saved?.review_all} /> Exiger une revue humaine pour chaque qualification personnalisée</label>
           <label className="field">Budget minimum en euros (0 si aucun)
             <input name="minimum_budget" type="number" min={0} max={1000000000} required defaultValue={saved?.minimum_budget ?? ""} />
           </label>
@@ -124,7 +132,7 @@ export function SetupWizard({ initial, zones }: { initial: Setup | null; zones: 
           </button>
         </div>
       </form>}
-      <p>Ces préférences ne modifient pas encore la qualification ni le calendrier.</p>
+      <p>Les horaires sont enregistrés pour la configuration du calendrier.</p>
     </section>
   );
 }

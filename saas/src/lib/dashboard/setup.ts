@@ -9,6 +9,8 @@ const fields = z.union([
   z.strictObject({
     minimum_budget: z.number().int().min(0).max(1_000_000_000),
     urgent_days: z.number().int().min(1).max(365),
+    custom_rules: z.boolean().optional(),
+    review_all: z.boolean().optional(),
   }),
   z.strictObject({
     timezone: z.string().refine(zone => zones.has(zone)),
@@ -22,6 +24,8 @@ export const setupChange = z.strictObject({
 });
 export type Setup = {
   revision: number;
+  custom_rules: boolean;
+  review_all: boolean;
   city: string;
   sector: string | null;
   services: string | null;

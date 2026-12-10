@@ -44,6 +44,7 @@ const historySchema = z.object({
       revision: z.number(),
       created_at: z.string(),
       created_by: z.string().nullable(),
+      business_revision: z.number().nullable().optional(),
       result: qualificationSchema.extend({ signaux: z.array(z.string()) }),
     }),
   ),
@@ -136,6 +137,7 @@ export function Qualifications({ id }: { id: string }) {
                 </strong>{" "}
                 · {q.result.motif}
               </p>
+              {q.business_revision && <p>Critères de l’entreprise · révision {q.business_revision}</p>}
               <p>Action recommandée · {q.result.actionRecommandee}</p>
               <p>
                 Informations manquantes ·{" "}

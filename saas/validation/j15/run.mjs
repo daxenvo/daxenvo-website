@@ -45,8 +45,11 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014|015).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014|015|016).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
+  const customization = process.argv.includes("--customization");
+  const writer = customization ? secret() : "";
+  if (customization) await sql`insert into daxenvo_private.qualification_writer(digest) values(sha256(convert_to(${writer},'UTF8')))`;
   const dsn = await db.provision();
   const port = new URL(dsn).port;
   const integrated = process.argv.includes("--integrated");
@@ -124,6 +127,7 @@ async function run(db) {
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local_fixture",
 
 
+        QUALIFICATION_WRITER_TOKEN: writer,
         LOCAL_ACTIVATION_TOKEN: token,
         DAXENVO_LOCAL_SERVICES: services ? "simulation" : "",
         LOCAL_SIGNED_ACTIVITY: "0",
@@ -136,7 +140,11 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (integrated) {
+    if (customization) {
+      const suite = await import("../j16/customization.mjs");
+      const { setup } = await import("./setup.mjs");
+      await setup(sql, accounts, origin, suite);
+    } else if (integrated) {
       const { integratedJourney } = await import("./integrated.mjs");
       await integratedJourney(sql, origin);
     } else if (services || process.argv.includes("--setup")) {

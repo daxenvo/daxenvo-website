@@ -8,7 +8,7 @@ Ce document conserve les acquis et les travaux obligatoires ; il ne remplace ni 
 - Branche de référence : `feature/j15-onboarding`.
 - Dernier commit fonctionnel J15 validé et publié : `cf4e48005b60ef5e3be7e6b22b9504c6940016fa`.
 - J1 à J15 clôturés en développement selon les validations disponibles, soit 15/30 jalons (50 % en nombre, pas en charge de travail ni en préparation à la production).
-- Prochaine mission fonctionnelle : J16-1, non commencée.
+- J16-1 validé en développement local sur la branche `feature/j16-customization`.
 - Le contrôle documentaire des J1–J15 a confirmé la cohérence générale du projet, sans rejeu exhaustif des tests ni vérification de tous les prompts historiques. Ne pas présenter cette appréciation comme une certification de chaque sous-objectif.
 - 17 fichiers de migrations SQL dans le dépôt ; 14 migrations installées dans daxenvo-dev lors de la vérification documentaire. 013–015 restent locales ; revérifier l'état réel avant intervention.
 
@@ -42,7 +42,7 @@ Aucune ligne n'est résolue par ce commit documentaire. Pour clôturer une rése
 - J15 : inscription, création d'entreprise, configuration, trois services simulés, activation de découverte, première demande fictive, tableau de bord et déconnexion testés localement. Les paramètres sont persistés, mais ne pilotent pas encore toutes les fonctionnalités métier. Les migrations 013–015 et l'activation réelle restent à valider à distance.
 - Les objectifs d'autonomie, internationalisation et valeur commerciale restent à préserver. La validation commerciale auprès d'entreprises n'est pas démontrée dans les éléments de suivi disponibles.
 
-## Prochaine mission : J16-1 — Personnalisation métier avancée
+## J16-1 — Personnalisation métier avancée
 
 Les quatre objectifs doivent figurer explicitement dans le prompt :
 
@@ -65,3 +65,24 @@ Le J16 est prévu pour la personnalisation métier, les collaborateurs, les rôl
 - [Onboarding J15](../saas/validation/j15/README.md)
 
 La prochaine reprise doit vérifier la tête distante, y compris les commits documentaires postérieurs au dernier commit fonctionnel J15. Ne pas réutiliser un SHA obsolète comme base de travail.
+
+### Résultat local du J16-1
+
+Base distante `ebcef8258a96a2673377ef0286e763461d10fd0c`. Migration additive
+016 locale. Le propriétaire modifie le catalogue et les seuils dans Paramètres
+et peut activer les critères ou demander une revue humaine systématique.
+Par défaut les qualifications persistées appliquent J6 standard. En mode
+personnalisé, les prestations sont comparées par libellé complet, sans tenir
+compte de la casse et des espaces de bord. Un libellé hors catalogue ou un
+budget déclaré sous le minimum appelle une clarification. Zéro reste un
+budget inconnu. Les délais explicites en jours utilisent le seuil inclusif.
+Les autres formulations conservent l’interprétation du calendrier par J6.
+Chaque résultat personnalisé conserve la révision du profil à sa création.
+
+Preuves : `node validation/j15/run.mjs --customization` depuis saas, puis
+`--setup` pour la compatibilité J15, Chromium local, Auth simulée, PostgreSQL,
+PostgREST et routes Next.js compilées. Deux entreprises, propriétaire, admin,
+membre et anonyme. Contrôles de persistance et de révision, défaut J6 avant
+et après personnalisation, 429 sans nouvelle écriture, accès croisés refusés.
+Build avec typage, ESLint ciblé et cinq tests unitaires J6 réussis.
+Migration et parcours hébergés à valider avant production.

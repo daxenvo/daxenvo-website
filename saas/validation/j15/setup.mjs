@@ -70,7 +70,7 @@ export async function setup(sql, accounts, origin, services) {
     await page.reload();
     await check("Configuration enregistrée");
     const [row] = await sql`select * from company_setup where company_id=${a}`;
-    assert.deepEqual({...row},{company_id:a,revision:4,city:"Nantes",sector:"Plomberie",
+    assert.deepEqual({...row},{company_id:a,revision:4,custom_rules:false,review_all:false,city:"Nantes",sector:"Plomberie",
       services:"Dépannage, installation",minimum_budget:0,urgent_days:3,...schedule});
     console.log("PASS desktop/mobile, resume, validation, complete SQL state");
     assert.equal(await beta.patch(0,{city:"Lille"}),200);

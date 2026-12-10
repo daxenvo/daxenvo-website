@@ -22,7 +22,7 @@ const page = z.strictObject({
   before: positive.pipe(z.number().max(2147483647)).optional(),
   limit: positive.pipe(z.number().max(100)).optional(),
 });
-const columns = "id,company_id,request_id,revision,created_at,created_by,result";
+const columns = "id,company_id,request_id,revision,created_at,created_by,result,business_revision";
 
 export async function qualifications(request: NextRequest, id: string, latest = false) {
   const session = responseSession(request);
