@@ -8,7 +8,7 @@ Ce document conserve les acquis et les travaux obligatoires ; il ne remplace ni 
 - Branche de référence : `feature/j15-onboarding`.
 - Dernier commit fonctionnel J15 validé et publié : `cf4e48005b60ef5e3be7e6b22b9504c6940016fa`.
 - J1 à J15 clôturés en développement selon les validations disponibles, soit 15/30 jalons (50 % en nombre, pas en charge de travail ni en préparation à la production).
-- J16-1 et J16-2 validés en développement local sur la branche `feature/j16-customization`.
+- J16-1, J16-2 et J16-3 validés en développement local sur la branche `feature/j16-customization`.
 - Le contrôle documentaire des J1–J15 a confirmé la cohérence générale du projet, sans rejeu exhaustif des tests ni vérification de tous les prompts historiques. Ne pas présenter cette appréciation comme une certification de chaque sous-objectif.
 - 17 fichiers de migrations SQL dans le dépôt ; 14 migrations installées dans daxenvo-dev lors de la vérification documentaire. 013–015 restent locales ; revérifier l'état réel avant intervention.
 
@@ -123,3 +123,37 @@ et le nombre de messages. Compilation Next.js avec typage et ESLint ciblé réus
 Une première tentative s’est arrêtée au lancement du navigateur système absent.
 Le scénario complet a ensuite réussi avec un exécutable Chromium local.
 Verdict J16-2 validé localement. Les réserves hébergées ci-dessus restent ouvertes.
+
+### J16-3 — Gestion des rôles et des permissions
+
+Base distante vérifiée `6b2dc4500bd21febe18ada9346535a34b9edf2ef`.
+La migration locale additive 019 conserve les adhésions et les trois rôles.
+Le propriétaire peut consulter les collaborateurs, attribuer un rôle et révoquer
+une adhésion de son entreprise. Les administrateurs conservent leurs droits
+métier, dont la suppression de prospects. Les membres conservent leurs droits
+métier ordinaires. Aucun de ces deux rôles ne peut administrer les adhésions.
+
+La mutation contrôle le rôle courant de l’auteur et le rôle attendu de la
+cible sous verrou par entreprise. Elle annule aussi les invitations en attente
+pour l’adresse actuelle lors du retrait. Une rétrogradation ou une suppression
+du dernier propriétaire est refusée en base, y compris par cascade depuis Auth.
+La route et les RLS relisent les adhésions. Une session ouverte synchronise
+son affichage au retour au premier plan et toutes les 30 secondes si elle est
+visible. Les droits serveur s’appliquent dès la requête suivant le commit.
+
+Deux scénarios intégrés réussis depuis `saas/` après compilation Next.js avec
+typage et ESLint ciblé. PostgreSQL 17.12, PostgREST 14.1 et Chromium 143 locaux,
+deux entreprises, identités fictives et services simulés exclusivement.
+
+- `node validation/j15/run.mjs --permissions` : cinq groupes de contrôles.
+  Matrice UI/API/RLS et isolement A/B dans les deux sens, rétrogradation et
+  révocation en session connectée, refus des écritures directes, préservation
+  de l’adhésion dans B, plafonds utilisateur/entreprise/site. Deux transactions
+  observées en attente du même verrou donnent un succès et un conflit ; un
+  propriétaire subsiste. Contrôles clavier et thèmes clair/sombre/système
+  sur des largeurs de 1280, 800 et 320 px.
+- `node validation/j15/run.mjs --invitations` : non-régression J16-2 réussie
+  après précision du libellé exact de révocation dans le sélecteur de test.
+
+Verdict : validé localement. Migration et configuration hébergées, sessions
+Auth réelles et parcours en production restent hors du périmètre validé.

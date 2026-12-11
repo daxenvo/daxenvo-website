@@ -61,7 +61,7 @@ export async function test({sql,account,a,b,url,origin},mailbox) {
   assert.equal((await anonymous.request.post(api,{data:first.accept,headers:{origin}})).status(),401);
   await anonymous.close();
   assert.equal((await send(beta,first.accept,b)).status(),404);
-  await page.getByRole("button",{name:"Révoquer"}).click();
+  await page.getByRole("button",{name:"Révoquer",exact:true}).click();
   await expect(page.getByText("Invitation révoquée.")).toBeVisible();
   assert.equal((await send(guest,first.accept)).status(),404);
   assert.equal((await send(owner,invite)).status(),201);

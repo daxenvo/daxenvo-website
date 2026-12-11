@@ -45,11 +45,12 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018|019).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
+  const permissions = process.argv.includes("--permissions");
   const invitations = process.argv.includes("--invitations");
-  const invitationProof = invitations ? secret() : "";
-  if (invitations) await sql`insert into daxenvo_invitations.admission_key(digest) values(sha256(convert_to(${invitationProof},'UTF8')))`;
+  const invitationProof = (invitations || permissions) ? secret() : "";
+  if (invitationProof) await sql`insert into daxenvo_invitations.admission_key(digest) values(sha256(convert_to(${invitationProof},'UTF8')))`;
   const customization = process.argv.includes("--customization");
   const writer = customization ? secret() : "";
   if (customization) await sql`insert into daxenvo_private.qualification_writer(digest) values(sha256(convert_to(${writer},'UTF8')))`;
@@ -97,7 +98,7 @@ async function run(db) {
     return child;
   }
 
-  const mailbox = invitations ? await mkdtemp("/tmp/daxenvo-invites-") : "";
+  const mailbox = invitations || permissions ? await mkdtemp("/tmp/daxenvo-invites-") : "";
   try {
     await once(server.listen(3249, "127.0.0.1"), "listening");
     const api = launch(
@@ -146,7 +147,11 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (invitations) {
+    if (permissions) {
+      const suite = await import("../j16/permissions.mjs");
+      const { setup } = await import("./setup.mjs");
+      await setup(sql, accounts, origin, suite);
+    } else if (invitations) {
       const suite=await import("../j16/invitations.mjs");
       const { setup }=await import("./setup.mjs");
       await setup(sql,accounts,origin,{test:ctx=>suite.test(ctx,mailbox)});
@@ -177,7 +182,7 @@ sandbox(run).catch((error) => {
     error.code,
     error.stack
       ?.split("\n")
-      .filter((line) => line.includes("j15/"))
+      .filter((line) => (line.includes("j15/") || line.includes("j16/")))
       .slice(0, 3),
   );
   if (error.name === "AssertionError")

@@ -22,9 +22,11 @@ function currentDocument() {
 }
 export function CompanyScope({
   company,
+  role,
   children,
 }: {
   company: string;
+  role: string;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -39,12 +41,33 @@ export function CompanyScope({
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) reload();
     };
+    // Already open sessions check their current membership on focus and while visible.
+    const controller = new AbortController();
+    let pending = false;
+    async function checkAccess() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const response = await fetch("/api/team/access", { cache: "no-store",
+          headers: { "x-daxenvo-company": company }, signal: controller.signal });
+        if ([401, 403, 409].includes(response.status)) reload();
+        else if (response.ok && (await response.json()).role !== role) location.reload();
+      } catch { /* Retry on focus or the next interval. Every write also rechecks access. */ }
+      finally { pending = false; }
+    }
+    const timer = window.setInterval(checkAccess, 30000);
+    window.addEventListener("focus", checkAccess);
+    document.addEventListener("visibilitychange", checkAccess);
     window.addEventListener("pageshow", restored);
     return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkAccess);
+      document.removeEventListener("visibilitychange", checkAccess);
       bus.close();
       window.removeEventListener("pageshow", restored);
     };
-  }, []);
+  }, [company, role]);
   return <Tenant.Provider value={company}>{children}</Tenant.Provider>;
 }
 
@@ -88,6 +111,8 @@ export function AccessForm({
 }
 
 export const messages: Record<string, string> = {
+  LAST_OWNER: "Attribuez d’abord le rôle de propriétaire à un autre collaborateur.",
+  ROLE_CHANGED: "Le rôle a changé. Vérifiez le rôle actuel avant de réessayer.",
   SOURCE_CHANGED:
     "La demande a changé pendant la qualification. Relisez sa version actuelle avant de relancer la qualification.",
   QUOTA_LIMIT: "Le quota d’analyses est atteint ou une analyse est en cours.",

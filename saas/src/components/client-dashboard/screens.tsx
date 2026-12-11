@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TeamAccess } from "./team-access";
 import { Invitations } from "./invitations";
 import { Activation } from "./activation";
 import { Services } from "./services";
@@ -30,6 +31,7 @@ import { Automation, Bookings, Qualifications } from "./workflows";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 const querySchema = z.object({
+  collaborateursApres: z.uuid().optional(),
   vue: z
     .enum(Object.keys(sections) as [Section, ...Section[]])
     .default("synthese"),
@@ -471,6 +473,10 @@ export async function Screens({
           </section>
         </>
       );
+    const proof = process.env.DAXENVO_INVITATION_ADMISSION;
+    const roster = role === "owner" && proof && process.env.SUPABASE_URL === "http://127.0.0.1:3249"
+      ? await client.rpc("team_roster", { tenant, after_user: q.collaborateursApres ?? null }).setHeader("x-invitation-admission", proof)
+      : null;
     const invitations = role === "owner" && process.env.DAXENVO_LOCAL_MAILBOX
       ? await client.from("team_invitations").select("id,recipient,state,expires_at").eq("company_id",tenant)
         .eq("state","pending").gt("expires_at",new Date().toISOString()).order("issued_at",{ascending:false})
@@ -503,6 +509,7 @@ export async function Screens({
             <Link href="/invitation">Accepter une invitation reçue</Link>
           </p>
         </section>
+        {roster && (roster.error ? <Notice error>Lecture des accès indisponible.</Notice> : <TeamAccess rows={roster.data} />)}
         {invitations && (invitations.error
           ? <Notice error>Lecture des invitations indisponible.</Notice>
           : <Invitations rows={invitations.data ?? []}/> )}

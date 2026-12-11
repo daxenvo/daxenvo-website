@@ -129,7 +129,7 @@ export default async function Workspace({
     parametres: Settings2,
   };
   return (
-    <CompanyScope key={active.company_id} company={active.company_id}>
+    <CompanyScope key={active.company_id} company={active.company_id} role={active.role}>
       <div className="client-shell">
         <a href="#contenu" className="skip-link">
           Aller au contenu
