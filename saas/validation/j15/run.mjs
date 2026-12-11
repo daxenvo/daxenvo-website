@@ -45,9 +45,11 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
   const invitations = process.argv.includes("--invitations");
+  const invitationProof = invitations ? secret() : "";
+  if (invitations) await sql`insert into daxenvo_invitations.admission_key(digest) values(sha256(convert_to(${invitationProof},'UTF8')))`;
   const customization = process.argv.includes("--customization");
   const writer = customization ? secret() : "";
   if (customization) await sql`insert into daxenvo_private.qualification_writer(digest) values(sha256(convert_to(${writer},'UTF8')))`;
@@ -129,6 +131,7 @@ async function run(db) {
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local_fixture",
 
 
+        DAXENVO_INVITATION_ADMISSION: invitationProof,
         DAXENVO_LOCAL_MAILBOX: mailbox,
         QUALIFICATION_WRITER_TOKEN: writer,
         LOCAL_ACTIVATION_TOKEN: token,

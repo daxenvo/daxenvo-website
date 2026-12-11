@@ -39,6 +39,17 @@ export async function test({sql,account,a,b,url,origin},mailbox) {
     return {id,accept:{action,code}};
   }
   const first=await pending();
+  // Both ordinary identities must use the admitted route, even with valid inputs.
+  for (const [actor, operation] of [
+    [owner, tx => tx`select public.manage_team_invitation(${a},null,null,${first.id})`],
+    [guest, tx => tx`select public.accept_team_invitation(${first.accept.code})`],
+  ]) {
+    await assert.rejects(sql.begin(async tx => {
+      await tx.unsafe("set local role authenticated");
+      await tx`select set_config('request.jwt.claims',${JSON.stringify({sub:actor.user.id})},true)`;
+      await operation(tx);
+    }), {code:"42501"});
+  }
   assert.ok(!(await page.content()).includes(first.accept.code));
   assert.equal((await send(owner,invite)).status(),409);
   assert.equal((await readdir(mailbox)).length,1);
@@ -99,5 +110,20 @@ export async function test({sql,account,a,b,url,origin},mailbox) {
   assert.equal((await readdir(mailbox)).length,files);
   assert.equal((await sql`select id from team_invitations where company_id=${a}`).length,20);
   assert.equal((await sql`select id from team_invitations where company_id=${b}`).length,0);
+  assert.equal((await send(beta,invite,b)).status(),201);
+  const [betaInvite] = await sql`select id from team_invitations where company_id=${b}`;
+  assert.equal((await send(owner,{action:"revoke",id:betaInvite.id})).status(),404);
+  await sql.begin(async tx => {
+    await tx.unsafe("set local role authenticated");
+    await tx`select set_config('request.jwt.claims',${JSON.stringify({sub:owner.user.id})},true)`;
+    assert.equal((await tx`select id from team_invitations where company_id=${b}`).length,0);
+  });
+  assert.equal((await send(beta,{action:"revoke",id:betaInvite.id},b)).status(),200);
+  await sql`update daxenvo_rate.policy set individual=1 where operation='write'`;
+  const requests=await Promise.all([send(guest,active.accept),send(guest,active.accept),send(guest,active.accept)]);
+  assert.ok(requests.some(r=>r.status()===429 && Number(r.headers()["retry-after"])>0));
+  await sql`update daxenvo_rate.policy set aggregate_limit=1 where operation='edge'`;
+  const siteReads=await Promise.all([owner,beta,guest].map(actor=>actor.page.request.get(origin+"/invitation")));
+  assert.ok(siteReads.some(r=>r.status()===429 && Number(r.headers()["retry-after"])>0));
   console.log("PASS owner UI, private simulated mail, verified recipient, member onboarding, expiry, revoke, concurrent issue/accept, replay, quota and isolation");
 }

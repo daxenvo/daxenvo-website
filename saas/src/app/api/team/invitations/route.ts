@@ -20,12 +20,15 @@ export async function POST(request: NextRequest) {
     if(request.headers.get("origin") !== request.nextUrl.protocol+"//"+request.headers.get("host"))
       throw new ApiError(403,"ORIGIN_REFUSED");
     const body = command.parse(await readBody(request));
+    const proof = process.env.DAXENVO_INVITATION_ADMISSION;
+    if (!proof || !/^[0-9a-f]{64}$/.test(proof) || process.env.SUPABASE_URL !== "http://127.0.0.1:3249")
+      throw new ApiError(503,"UNAVAILABLE");
     if(body.action==="accept") {
       const client = session.client();
       const user = await verifiedUser(client);
       if(!user.email_confirmed_at || !user.email || user.is_anonymous) throw new ApiError(403,"FORBIDDEN");
       await admit("write",user.id,"invitation-acceptance");
-      const {data,error,status} = await client.rpc("accept_team_invitation",{invitation_code:body.code});
+      const {data,error,status} = await client.rpc("accept_team_invitation",{invitation_code:body.code}).setHeader("x-invitation-admission",proof);
       if(error?.code==="PT404") throw new ApiError(404,"UNAVAILABLE_INVITATION");
       checkDatabase(error,status);
       const company=z.uuid().parse(data);
@@ -41,14 +44,14 @@ export async function POST(request: NextRequest) {
     let messageFile: string | undefined;
     if(issue) {
       const dir=process.env.DAXENVO_LOCAL_MAILBOX;
-      if(!dir || process.env.SUPABASE_URL!=="http://127.0.0.1:3249") throw new ApiError(503,"UNAVAILABLE");
+      if(!dir) throw new ApiError(503,"UNAVAILABLE");
       messageFile=join(dir,randomUUID()+".json");
 
     }
     const {data:invitation,error,status} = await client.rpc("manage_team_invitation",{tenant:active.company_id,
       recipient_email:issue ? body.email.toLowerCase() : null,
       token_digest:token ? createHash("sha256").update(token).digest("hex") : null,
-      revoke_id:body.action==="revoke" ? body.id : null});
+      revoke_id:body.action==="revoke" ? body.id : null}).setHeader("x-invitation-admission",proof);
     if(error) {
       if(error.code==="23505") throw new ApiError(409,"INVITATION_PENDING");
       if(error.code==="PT404") throw new ApiError(404,"UNAVAILABLE_INVITATION");
@@ -62,7 +65,7 @@ export async function POST(request: NextRequest) {
       } catch {
         // If compensation itself fails, the owner can still revoke the pending invitation.
         await client.rpc("manage_team_invitation",{tenant:active.company_id,recipient_email:null,
-          token_digest:null,revoke_id:invitation});
+          token_digest:null,revoke_id:invitation}).setHeader("x-invitation-admission",proof);
         throw new ApiError(503,"UNAVAILABLE");
       }
     }

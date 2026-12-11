@@ -8,7 +8,7 @@ Ce document conserve les acquis et les travaux obligatoires ; il ne remplace ni 
 - Branche de référence : `feature/j15-onboarding`.
 - Dernier commit fonctionnel J15 validé et publié : `cf4e48005b60ef5e3be7e6b22b9504c6940016fa`.
 - J1 à J15 clôturés en développement selon les validations disponibles, soit 15/30 jalons (50 % en nombre, pas en charge de travail ni en préparation à la production).
-- J16-1 validé en développement local sur la branche `feature/j16-customization`.
+- J16-1 et J16-2 validés en développement local sur la branche `feature/j16-customization`.
 - Le contrôle documentaire des J1–J15 a confirmé la cohérence générale du projet, sans rejeu exhaustif des tests ni vérification de tous les prompts historiques. Ne pas présenter cette appréciation comme une certification de chaque sous-objectif.
 - 17 fichiers de migrations SQL dans le dépôt ; 14 migrations installées dans daxenvo-dev lors de la vérification documentaire. 013–015 restent locales ; revérifier l'état réel avant intervention.
 
@@ -105,3 +105,21 @@ acceptations concurrentes, le rejeu et le plafond de 20 émissions par heure
 et par entreprise. Build Next.js avec typage et ESLint ciblé réussis.
 La migration hébergée, la délivrabilité et le parcours avec Auth réel
 restent à valider avant production.
+
+#### Reprise du 11 décembre 2026
+
+Commit J16-2 récupéré `89ec05e6c70d174f6965dfc4d38a7fecb926e11f`, parent
+identique à la base distante indiquée ci-dessus. La migration additive 018
+réserve les opérations internes au rôle dédié. Chaque RPC publique exige
+une preuve fournie par le serveur applicatif après admission. Le banc local
+crée une preuve éphémère. Sans configuration, les opérations sont refusées.
+
+Sur la version corrigée, un scénario intégré `node validation/j15/run.mjs --invitations`
+réussi avec Chromium 143, deux entreprises fictives et une boîte simulée.
+Refus des deux RPC sans preuve sous identités ordinaires, lectures et révocations
+croisées refusées dans les deux sens, limites utilisateur, entreprise et site
+vérifiées. Le scénario contrôle aussi les opérations simultanées, le rôle final
+et le nombre de messages. Compilation Next.js avec typage et ESLint ciblé réussis.
+Une première tentative s’est arrêtée au lancement du navigateur système absent.
+Le scénario complet a ensuite réussi avec un exécutable Chromium local.
+Verdict J16-2 validé localement. Les réserves hébergées ci-dessus restent ouvertes.
