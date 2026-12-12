@@ -46,7 +46,7 @@ begin
     new.revision := old.revision+1;
   else
     insert into public.assignment_history(company_id,kind,record_id,revision,previous_user,next_user,actor)
-      values(new.company_id,new.kind,new.record_id,new.revision,old.responsible,new.responsible,auth.uid());
+      values(new.company_id,new.kind,new.record_id,new.revision,old.responsible,new.responsible,daxenvo_onboarding.actor_id());
   end if;
   return new;
 end $$;
@@ -59,11 +59,11 @@ create function public.assignment_people(tenant uuid) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 begin
   perform daxenvo_invitations.require_admission();
-  if not exists(select from public.company_memberships where company_id=tenant and user_id=auth.uid()) then
+  if not exists(select from public.company_memberships where company_id=tenant and user_id=daxenvo_onboarding.actor_id()) then
     raise insufficient_privilege;
   end if;
   return (select jsonb_object_agg(m.user_id,coalesce(u.email,m.user_id::text))
-    from public.company_memberships m join auth.users u on u.id=m.user_id where m.company_id=tenant);
+    from public.company_memberships m join daxenvo_onboarding.identities u on u.id=m.user_id where m.company_id=tenant);
 end $$;
 
 create function public.assign_case(tenant uuid, panel text, dossier uuid, assignee uuid, expected integer)
@@ -72,7 +72,7 @@ declare current_row public.case_assignments;
 begin
   perform daxenvo_invitations.require_admission();
   perform pg_advisory_xact_lock(hashtextextended(tenant::text,17));
-  perform from public.company_memberships where company_id=tenant and user_id=auth.uid() and role in ('owner','admin') for share;
+  perform from public.company_memberships where company_id=tenant and user_id=daxenvo_onboarding.actor_id() and role in ('owner','admin') for share;
   if not found then raise insufficient_privilege; end if;
   if assignee is not null then
     perform from public.company_memberships where company_id=tenant and user_id=assignee for share;

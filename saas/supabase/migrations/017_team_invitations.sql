@@ -1,17 +1,19 @@
 begin;
 create role daxenvo_inviter nologin noinherit nobypassrls;
 grant daxenvo_inviter to current_user;
-grant usage on schema public,auth to daxenvo_inviter;
-grant execute on function auth.uid() to daxenvo_inviter;
-grant select(id,email,email_confirmed_at,is_anonymous,deleted_at) on auth.users to daxenvo_inviter;
+grant usage on schema public,daxenvo_onboarding to daxenvo_inviter;
+grant execute on function daxenvo_onboarding.actor_id() to daxenvo_inviter;
+grant select(id,email,verified) on daxenvo_onboarding.identities to daxenvo_inviter;
+create policy invitation_self on daxenvo_onboarding.identities for select to daxenvo_inviter
+  using (id=daxenvo_onboarding.actor_id() and verified);
 grant select,update(role),insert(company_id,user_id,role) on public.company_memberships to daxenvo_inviter;
 create policy invite_read_self on public.company_memberships for select to daxenvo_inviter
-  using(user_id=(select auth.uid()));
+  using(user_id=(select daxenvo_onboarding.actor_id()));
 -- Row-lock privilege only. No membership update can pass WITH CHECK.
 create policy invite_lock_owner on public.company_memberships for update to daxenvo_inviter
-  using(user_id=auth.uid() and role='owner') with check(false);
+  using(user_id=daxenvo_onboarding.actor_id() and role='owner') with check(false);
 create policy invite_join_self on public.company_memberships for insert to daxenvo_inviter
-  with check(user_id=(select auth.uid()) and role='member');
+  with check(user_id=(select daxenvo_onboarding.actor_id()) and role='member');
 
 create table public.team_invitations(
   id uuid primary key default gen_random_uuid(),
@@ -38,7 +40,7 @@ create function public.manage_team_invitation(tenant uuid, recipient_email text,
 returns uuid language plpgsql security definer set search_path='' as $$
 declare invitation uuid;
 begin
-  perform 1 from public.company_memberships where user_id=auth.uid() and company_id=tenant and role='owner' for share;
+  perform 1 from public.company_memberships where user_id=daxenvo_onboarding.actor_id() and company_id=tenant and role='owner' for share;
   if not found then raise insufficient_privilege; end if;
   perform pg_advisory_xact_lock(hashtextextended(tenant::text,17));
   if revoke_id is not null then
@@ -61,12 +63,11 @@ end $$;
 create function public.accept_team_invitation(invitation_code text) returns uuid
 language plpgsql security definer set search_path='' as $$
 declare
-  actor uuid := auth.uid();
+  actor uuid := daxenvo_onboarding.actor_id();
   email_address text;
   invitation public.team_invitations;
 begin
-  select lower(u.email) into email_address from auth.users u where u.id=actor and u.email_confirmed_at is not null
-    and u.deleted_at is null and u.is_anonymous is false;
+  select lower(email) into email_address from daxenvo_onboarding.identities where id=actor and verified;
   if email_address is null then raise insufficient_privilege; end if;
   if length(invitation_code)=64 and invitation_code ~ '^[0-9a-f]+$' then
     select * into invitation from public.team_invitations where digest=sha256(convert_to(invitation_code,'UTF8'))

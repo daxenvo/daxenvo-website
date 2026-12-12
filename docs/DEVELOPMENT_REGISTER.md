@@ -221,3 +221,55 @@ et historiques d’attribution. Le collaborateur retrouve son devis dans B.
 Le propriétaire de A retrouve les deux fiches, les six transitions avec leurs
 auteurs et la qualification initiale. Ces preuves portent sur les parcours
 J16 locaux. Les contrôles hébergés restent inscrits dans les réserves.
+
+### A01 — Compatibilité Auth, 12 décembre 2026
+
+Base `9111670ff062dd3382e5330ddaec20a9afe36d3e`, branche
+`feature/j16-customization`. État observé en lecture seule sur daxenvo-dev :
+14 migrations jusqu’à 012. L’installateur dispose de la lecture initiale des
+cinq colonnes nécessaires, de TRIGGER et de REFERENCES sur auth.users.
+Il ne peut pas déléguer USAGE sur auth. Les RLS de cette table sont actives
+sans politique de lecture. Les noms des nouveaux rôles, schémas et du
+déclencheur sont disponibles lors du contrôle.
+
+Les fichiers 013, 017, 019 et 020 non installés sur cette cible ont été
+corrigés ensemble. À partir de 013, la fonction privée actor_id reprend
+le sujet du JWT vérifié par PostgREST comme en 003b. La table privée
+daxenvo_onboarding.identities contient l’UUID, l’adresse et l’état vérifié.
+La migration refuse une reprise initiale filtrée par RLS. Le déclencheur
+synchronise les changements Auth dans la transaction d’origine sous un rôle
+dédié sans connexion ni contournement RLS. La suppression physique se propage
+par clé étrangère. Les droits de lecture sont limités à soi pour la création
+et l’acceptation, et aux adhésions communes pour les fonctions d’équipe.
+Les RPC vérifient aussi l’entreprise et le rôle de l’appelant.
+
+Ordre contrôlé : 013 fournit le schéma à 014 et 015. La 016 dépend de 014
+et du moteur de qualification 003–003c. La 017 lit l’identité issue de 013,
+018 protège ses RPC et 019 réutilise la preuve de 018 et l’identité de 013.
+La 020 dépend du rôle de 019 et utilisait aussi directement auth.users.
+Les contrôles auth.uid() réservés au rôle authenticated restent en place.
+
+Banc PostgreSQL 17.12 jetable, Next.js, Chromium 143, PostgREST 14.1, Auth et
+messagerie simulés. Depuis saas, huit scénarios réussis avec
+`node validation/j15/run.mjs` sans option puis avec les options séparées
+`--auth-compat`, `--integrated`, `--invitations`, `--permissions`,
+`--assignments`, `--customization` et `--team-journey`. Aucun échec final
+ni scénario ignoré. Une première version du déclencheur a rencontré 42501
+sur l’insertion avec conflit. Les opérations INSERT et UPDATE ont été séparées
+pour conserver la restriction de lecture à l’identifiant. Contrôles de reprise
+des comptes, changement d’adresse en session, confirmation, anonymat, suppression,
+rollback, ACL, isolation A/B, rejeu, concurrence, plafonds et historiques réussis.
+
+**Correction validée localement. Les 14 réserves restent ouvertes.**
+Le banc donne à l’installateur la propriété de la table Auth fictive pour
+représenter la visibilité initiale, sans délégation du schéma ni BYPASSRLS.
+La propriété réelle appartient à supabase_auth_admin. R15-01 et R16-01
+requièrent encore une installation hébergée autorisée, la vérification des
+droits et du chargement initial, puis des essais Auth réels sur les créations,
+modifications et suppressions. Un échec du déclencheur peut bloquer l’opération
+Auth correspondante. Les restrictions applicatives locales de J16 subsistent.
+
+Références : [Supabase Auth](https://supabase.com/docs/guides/auth/managing-user-data),
+[JWT](https://supabase.com/docs/guides/auth/jwt-fields),
+[PostgreSQL 17 RLS](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)
+et [fonctions à privilèges définis](https://www.postgresql.org/docs/17/sql-createfunction.html).

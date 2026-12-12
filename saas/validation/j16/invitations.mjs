@@ -71,7 +71,14 @@ export async function test({sql,account,a,b,url,origin},mailbox) {
   const issued=await Promise.all([send(owner,invite),send(owner,invite)]);
   assert.deepEqual(issued.map(r=>r.status()).sort(),[201,409]);
   const active=await pending();
-  await sql`update auth.users set email_confirmed_at=null where id=${guest.user.id}`;
+  // Auth changes while the browser still presents the original session.
+  await sql`update auth.users set email='changed@example.invalid' where id=${guest.user.id}`;
+  assert.equal((await send(guest,active.accept)).status(),404);
+  await sql`update auth.users set email=${email}, deleted_at=now() where id=${guest.user.id}`;
+  assert.equal((await send(guest,active.accept)).status(),403);
+  await sql`update auth.users set deleted_at=null, is_anonymous=true where id=${guest.user.id}`;
+  assert.equal((await send(guest,active.accept)).status(),403);
+  await sql`update auth.users set is_anonymous=false, email_confirmed_at=null where id=${guest.user.id}`;
   assert.equal((await send(guest,active.accept)).status(),403);
   assert.equal((await sql`select * from company_memberships where user_id=${guest.user.id}`).length,0);
   await sql`update auth.users set email_confirmed_at=now() where id=${guest.user.id}`;

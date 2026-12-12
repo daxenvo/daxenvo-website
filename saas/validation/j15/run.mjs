@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { restrictInstaller, checkIdentities } from "./auth-compat.mjs";
 import { sandbox } from "../j14-proof/cluster.mjs";
 import { fixtures } from "../j14-3/fixtures.mjs";
 
@@ -43,10 +44,20 @@ async function run(db) {
     create role fixture_rest login noinherit password '${restPassword}';
     grant anon,authenticated to fixture_rest;`);
   const dir = "../../supabase/migrations/";
-  for (const file of (await readdir(dir))
-    .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018|019|020).*\.sql$/.test(f)))
+  const files = (await readdir(dir)).sort();
+  for (const file of files.filter(f => /^(00[1-9]|011|012).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
+  await restrictInstaller(db);
+  const existing = randomUUID();
+  await sql`insert into auth.users(id,email,email_confirmed_at) values(${existing},'before@example.invalid',now())`;
+  const pending = files.filter(f => /^(01[3-9]|020)_.*\.sql$/.test(f));
+  assert.deepEqual(pending.map(f => f.slice(0,3)), ["013","014","015","016","017","018","019","020"]);
+  for (const file of pending) {
+    const migration = await readFile(dir + file, "utf8");
+    await db.exec(`set role fixture_installer;\n${migration}\nreset role;`);
+  }
+  if (process.argv.includes("--auth-compat")) return checkIdentities(sql, existing);
+  await sql`delete from auth.users where id=${existing}`;
   const teamJourney = process.argv.includes("--team-journey");
   const assignments = process.argv.includes("--assignments");
   const permissions = process.argv.includes("--permissions");
