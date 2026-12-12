@@ -47,14 +47,15 @@ async function run(db) {
     .sort()
     .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018|019|020).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
+  const teamJourney = process.argv.includes("--team-journey");
   const assignments = process.argv.includes("--assignments");
   const permissions = process.argv.includes("--permissions");
   const invitations = process.argv.includes("--invitations");
-  const invitationProof = (invitations || permissions || assignments) ? secret() : "";
+  const invitationProof = (invitations || permissions || assignments || teamJourney) ? secret() : "";
   if (invitationProof) await sql`insert into daxenvo_invitations.admission_key(digest) values(sha256(convert_to(${invitationProof},'UTF8')))`;
   const customization = process.argv.includes("--customization");
-  const writer = customization ? secret() : "";
-  if (customization) await sql`insert into daxenvo_private.qualification_writer(digest) values(sha256(convert_to(${writer},'UTF8')))`;
+  const writer = customization || teamJourney ? secret() : "";
+  if (writer) await sql`insert into daxenvo_private.qualification_writer(digest) values(sha256(convert_to(${writer},'UTF8')))`;
   const dsn = await db.provision();
   const port = new URL(dsn).port;
   const integrated = process.argv.includes("--integrated");
@@ -99,7 +100,7 @@ async function run(db) {
     return child;
   }
 
-  const mailbox = invitations || permissions ? await mkdtemp("/tmp/daxenvo-invites-") : "";
+  const mailbox = invitations || permissions || teamJourney ? await mkdtemp("/tmp/daxenvo-invites-") : "";
   try {
     await once(server.listen(3249, "127.0.0.1"), "listening");
     const api = launch(
@@ -148,7 +149,11 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (assignments) {
+    if (teamJourney) {
+      const suite = await import("../j16/team-journey.mjs");
+      const { setup } = await import("./setup.mjs");
+      await setup(sql, accounts, origin, { test: ctx => suite.test(ctx, mailbox) });
+    } else if (assignments) {
       const { setup } = await import("./setup.mjs");
       await setup(sql, accounts, origin, await import("../j16/assignments.mjs"));
     } else if (permissions) {

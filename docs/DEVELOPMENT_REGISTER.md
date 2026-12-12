@@ -1,20 +1,20 @@
-# Registre de suivi Daxenvo AI — J1 à J15
+# Registre de suivi Daxenvo AI — J1 à J16
 
 Établi le 8 décembre 2026 à la suite des décisions de suivi des 7 et 8 décembre.
 Ce document conserve les acquis et les travaux obligatoires ; il ne remplace ni ne modifie la feuille de route officielle J1–J30.
 
 ## Référence de développement
 
-- Branche de référence : `feature/j15-onboarding`.
+- Branche de référence : `feature/j16-customization`.
 - Dernier commit fonctionnel J15 validé et publié : `cf4e48005b60ef5e3be7e6b22b9504c6940016fa`.
-- J1 à J15 clôturés en développement selon les validations disponibles, soit 15/30 jalons (50 % en nombre, pas en charge de travail ni en préparation à la production).
-- J16-1 à J16-4 validés en développement local sur la branche `feature/j16-customization`.
+- J1 à J16 clôturés en développement selon les validations disponibles, soit 16/30 jalons (53,3 % en nombre, pas en charge de travail ni en préparation à la production).
+- J16-1 à J16-5 validés en développement local sur la branche `feature/j16-customization`.
 - Le contrôle documentaire des J1–J15 a confirmé la cohérence générale du projet, sans rejeu exhaustif des tests ni vérification de tous les prompts historiques. Ne pas présenter cette appréciation comme une certification de chaque sous-objectif.
-- 17 fichiers de migrations SQL dans le dépôt ; 14 migrations installées dans daxenvo-dev lors de la vérification documentaire. 013–015 restent locales ; revérifier l'état réel avant intervention.
+- 22 fichiers de migration SQL au J16. La dernière vérification documentaire indiquait 14 migrations installées dans daxenvo-dev. Vérifier l’état distant avant toute intervention sur 013–020.
 
 ## Réserves orange : travaux obligatoires ouverts
 
-Les trois jalons J9, J14 et J15 ont des acquis validés en développement mais des réserves à finaliser. Chaque ligne reste ouverte jusqu'à une preuve explicite. L'ordre proposé ci-dessous n'est pas une modification approuvée de la feuille de route ; confirmer le rattachement au moment du jalon. Ne pas attendre un jalon ultérieur si une réserve devient bloquante pour un développement ou un essai autorisé.
+Les jalons J9, J14, J15 et J16 ont des acquis validés en développement mais des réserves à finaliser. Chaque ligne reste ouverte jusqu'à une preuve explicite. L'ordre proposé ci-dessous n'est pas une modification approuvée de la feuille de route ; confirmer le rattachement au moment du jalon. Ne pas attendre un jalon ultérieur si une réserve devient bloquante pour un développement ou un essai autorisé.
 
 | ID | Origine | Travail restant | Priorité | Preuve de clôture attendue | Rattachement proposé |
 | --- | --- | --- | --- | --- | --- |
@@ -30,6 +30,8 @@ Les trois jalons J9, J14 et J15 ont des acquis validés en développement mais d
 | R15-03 | J15 | Connexions fournisseurs opérationnelles (calendrier, entrée des demandes, e-mail) | Élevée | Connexions réelles autorisées, données d'essai, isolation, reprise et erreurs vérifiées | J29 |
 | R15-04 | J15 | Activation réelle de l'espace entreprise | Élevée | Implémentation déployable, non dépendante du script de test local, activation autorisée et idempotente, sans activation factice | J29 |
 | R1415-01 | J14/J15 | Validation intégrée en préproduction | Critique | Parcours complet avec dépendances réelles autorisées, sécurité, quotas, récupération, absence de doublons et de fuite interentreprise | J29 |
+| R16-01 | J16 | Installation hébergée de 016–020 et preuve serveur | Critique | Vérifier les prérequis, les droits effectifs, les RLS A/B, la gestion de la preuve et les quotas sur les accès directs et applicatifs avant activation | J29 |
+| R16-02 | J16 | Invitations et équipes avec services réels | Élevée | Valider le parcours déployable, la livraison et la reprise sur erreur, Auth réel, sessions ouvertes, concurrence, révocation et historiques sur deux entreprises autorisées | J29 |
 
 Aucune ligne n'est résolue par ce commit documentaire. Pour clôturer une réserve, conserver date, SHA, environnement, preuve et verdict ; ne jamais déduire une validation réelle d'une simulation.
 
@@ -64,7 +66,7 @@ Le J16 est prévu pour la personnalisation métier, les collaborateurs, les rôl
 - [Parcours intégré J14-3](../saas/validation/j14-3/README.md)
 - [Onboarding J15](../saas/validation/j15/README.md)
 
-La prochaine reprise doit vérifier la tête distante, y compris les commits documentaires postérieurs au dernier commit fonctionnel J15. Ne pas réutiliser un SHA obsolète comme base de travail.
+Vérifier la tête distante et les commits documentaires avant chaque reprise.
 
 ### Résultat local du J16-1
 
@@ -185,3 +187,37 @@ ESLint ciblé réussis. Depuis saas, deux scénarios intégrés réussis avec
 Deux sélecteurs Playwright précisés pendant la mise au point. Le parcours
 reste limité au banc local avec preuve serveur. Migration hébergée,
 configuration d’admission et authentification réelle restent à valider.
+
+### J16-5 — Validation intégrée du 12 décembre 2026
+
+J16 clôturé en développement local sur la base applicative
+`1616995093e83fc3397fa7ce4899705bd16ada02`. Seuls le banc de validation,
+le scénario intégré et ce registre évoluent. Toutes les réserves antérieures
+restent ouvertes. La sauvegarde GitHub du commit de clôture est à confirmer
+par lecture du SHA distant après publication.
+
+Depuis saas, compilation Next.js avec typage, ESLint ciblé et contrôle de
+syntaxe des deux scripts réussis. Cinq scénarios exécutés et réussis, zéro
+échec, omission ou blocage. Commande `node validation/j15/run.mjs` avec
+chacune des options suivantes sur un cluster jetable distinct. PostgreSQL
+17.12, PostgREST 14.1, Chromium 143, Auth et courrier simulés, IA désactivée.
+
+| Scénario | Preuve locale |
+| --- | --- |
+| `--customization` | Critères par entreprise, révisions et refus à la limite sans écriture |
+| `--invitations` | Identité, expiration, révocation, concurrence, rejeu, absence de doublon et quotas |
+| `--permissions` | Changement en session, droits SQL, dernier propriétaire sous contention et isolation |
+| `--assignments` | Deux types de dossiers, filtres, pagination, UI, concurrence, historique, plafonds utilisateur, entreprise et site |
+| `--team-journey` | Continuité réelle entre les quatre parcours sur les mêmes comptes et dossiers fictifs |
+
+Le membre de B accepte l’invitation de A dans sa session ouverte. L’administrateur
+de A lui attribue prospect et demande. La qualification utilise la révision 4
+dans A et les critères standard dans B. Le collaborateur promu administrateur
+réattribue le devis, sans pouvoir modifier les critères du propriétaire.
+Après rétrogradation la même action est refusée. Le retrait de A libère les
+deux dossiers et le code consommé reste inutilisable. Sous l’identité retirée,
+les RLS ne montrent que B pour les prospects, devis, qualifications, attributions
+et historiques d’attribution. Le collaborateur retrouve son devis dans B.
+Le propriétaire de A retrouve les deux fiches, les six transitions avec leurs
+auteurs et la qualification initiale. Ces preuves portent sur les parcours
+J16 locaux. Les contrôles hébergés restent inscrits dans les réserves.
