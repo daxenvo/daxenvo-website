@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Assignment } from "./assignment";
 import { TeamAccess } from "./team-access";
 import { Invitations } from "./invitations";
 import { Activation } from "./activation";
@@ -31,6 +32,7 @@ import { Automation, Bookings, Qualifications } from "./workflows";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 const querySchema = z.object({
+  responsable: z.union([z.uuid(), z.literal("none"), z.literal("")]).default(""),
   collaborateursApres: z.uuid().optional(),
   vue: z
     .enum(Object.keys(sections) as [Section, ...Section[]])
@@ -91,7 +93,9 @@ function relatedLinks(id: string, prospect = false) {
   );
 }
 async function read(client: Client, tenant: string, panel: string, q?: Query) {
-  const result = await client.rpc("client_dashboard", {
+  const directory = assignmentsEnabled() && ["prospects", "demandes"].includes(panel);
+  const result = await client.rpc(directory ? "case_directory" : "client_dashboard", {
+    ...(directory ? { manager: q?.responsable ?? "" } : {}),
     tenant,
     panel,
     term: q?.q ?? "",
@@ -206,11 +210,47 @@ async function Overview({
     </>
   );
 }
+function assignmentsEnabled() {
+  return process.env.SUPABASE_URL === "http://127.0.0.1:3249" && !!process.env.DAXENVO_INVITATION_ADMISSION;
+}
+type People = Record<string, string>;
+async function collaborators(client: Client, tenant: string): Promise<People> {
+  const { data, error } = await client.rpc("assignment_people", { tenant })
+    .setHeader("x-invitation-admission", process.env.DAXENVO_INVITATION_ADMISSION!);
+  if (error) throw Error(error.code);
+  return z.record(z.uuid(), z.string()).parse(data);
+}
+function person(people: People, id: string | null) {
+  return id ? people[id] ?? "Ancien collaborateur · " + id : "Sans responsable";
+}
+async function responsibility(client: Client, tenant: string, q: Query, role: Role) {
+  const people = await collaborators(client, tenant);
+  const {data, error} = await client.from("assignment_history")
+    .select("revision,actor,previous_user,next_user,changed_at")
+    .eq("company_id", tenant).eq("kind", q.vue).eq("record_id", q.id!)
+    .order("revision", {ascending:false}).limit(25);
+  if (error) throw Error(error.code);
+  const latest = data[0];
+  return <section className="panel client-panel">
+    <h2>Attribution du dossier</h2>
+    <p>{person(people, latest?.next_user)}</p>
+    {role !== "member" && <Assignment panel={q.vue} dossier={q.id!} people={people}
+      current={latest?.next_user ?? ""} revision={latest?.revision ?? 0} />}
+    <details>
+      <summary>Historique des attributions · 25 derniers changements</summary>
+      {!latest && <p>Aucune attribution enregistrée.</p>}
+      {data.map(event => <p key={event.revision}>{dateLabel(event.changed_at)} · {event.actor ? person(people,event.actor) : "Système"}
+        {" · "}{person(people,event.previous_user)} → {person(people,event.next_user)}</p>)}
+    </details>
+  </section>;
+}
 function Directory({
+  people,
   q,
   data,
 }: {
   q: Query;
+  people?: People;
   data: z.infer<typeof listSchema>;
 }) {
   return (
@@ -251,6 +291,13 @@ function Directory({
               </select>
             )}
           </label>
+          {people && <label className="field">Responsable
+            <select name="responsable" defaultValue={q.responsable}>
+              <option value="">Tous les dossiers</option>
+              <option value="none">Sans responsable</option>
+              {Object.entries(people).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>}
           <button className="btn secondary">Appliquer</button>
         </form>
         {q.lie && (
@@ -279,6 +326,7 @@ function Directory({
                 <strong>{row.title}</strong>
                 <small>
                   {row.detail}
+                  {people && " · " + person(people, row.responsible ?? null)}
                   {row.priority ? " · Priorité " + label(row.priority) : ""}
                   {row.reason ? " · " + label(row.reason) : ""}
                 </small>
@@ -298,6 +346,7 @@ function Directory({
               href={workspaceUrl(q.vue, {
                 q: q.q,
                 filtre: q.filtre,
+                responsable: q.responsable,
                 lie: q.lie,
               })}
             >
@@ -310,6 +359,7 @@ function Directory({
               href={workspaceUrl(q.vue, {
                 q: q.q,
                 filtre: q.filtre,
+                responsable: q.responsable,
                 lie: q.lie,
                 apres: data[24].key,
               })}
@@ -334,6 +384,7 @@ async function detail(client: Client, tenant: string, q: Query, role: Role) {
   if (row.error) throw Error(row.error.code);
   if (!row.data)
     return <Notice error>Fiche introuvable dans l’entreprise active.</Notice>;
+  const assignment = assignmentsEnabled() ? await responsibility(client, tenant, q, role) : null;
   if (isProspect) {
     const p = prospectSchema.parse(row.data);
     return (
@@ -353,6 +404,7 @@ async function detail(client: Client, tenant: string, q: Query, role: Role) {
             <ProspectEditor key={JSON.stringify(p)} record={p} />
           </details>
         </section>
+        {assignment}
         <details className="panel client-panel">
           <summary>Créer une demande pour ce prospect</summary>
           <RequestEditor prospect={p.id} />
@@ -369,6 +421,7 @@ async function detail(client: Client, tenant: string, q: Query, role: Role) {
   };
   return (
     <>
+      {assignment}
       <div>
         <h2>{r.title}</h2>
         <p>
@@ -453,6 +506,7 @@ export async function Screens({
     if (listViews.includes(q.vue))
       return (
         <Directory
+          people={assignmentsEnabled() && ["prospects","demandes"].includes(q.vue) ? await collaborators(client, tenant) : undefined}
           q={q}
           data={listSchema.parse(await read(client, tenant, q.vue, q))}
         />

@@ -8,7 +8,7 @@ Ce document conserve les acquis et les travaux obligatoires ; il ne remplace ni 
 - Branche de référence : `feature/j15-onboarding`.
 - Dernier commit fonctionnel J15 validé et publié : `cf4e48005b60ef5e3be7e6b22b9504c6940016fa`.
 - J1 à J15 clôturés en développement selon les validations disponibles, soit 15/30 jalons (50 % en nombre, pas en charge de travail ni en préparation à la production).
-- J16-1, J16-2 et J16-3 validés en développement local sur la branche `feature/j16-customization`.
+- J16-1 à J16-4 validés en développement local sur la branche `feature/j16-customization`.
 - Le contrôle documentaire des J1–J15 a confirmé la cohérence générale du projet, sans rejeu exhaustif des tests ni vérification de tous les prompts historiques. Ne pas présenter cette appréciation comme une certification de chaque sous-objectif.
 - 17 fichiers de migrations SQL dans le dépôt ; 14 migrations installées dans daxenvo-dev lors de la vérification documentaire. 013–015 restent locales ; revérifier l'état réel avant intervention.
 
@@ -157,3 +157,31 @@ deux entreprises, identités fictives et services simulés exclusivement.
 
 Verdict : validé localement. Migration et configuration hébergées, sessions
 Auth réelles et parcours en production restent hors du périmètre validé.
+
+### J16-4 — Attribution des dossiers et organisation des équipes
+
+Base vérifiée `bbee6aeb2160de294818b1e5fa0baa860608a728` le 12 décembre 2026.
+Migration additive 020. Chaque prospect et chaque demande a une attribution
+indépendante. Sans ligne initiale, le dossier est libre à la révision zéro.
+Propriétaires et administrateurs attribuent, réattribuent ou retirent le
+responsable. Les trois rôles voient les adresses des collaborateurs de leur
+entreprise pour filtrer et identifier les responsables. La fiche affiche les
+25 dernières transitions avec date, auteur et responsables avant et après.
+Les anciens collaborateurs sont identifiés par UUID. L’historique suit la
+durée de vie du dossier. Une révocation libère les dossiers dans la transaction
+de retrait de l’adhésion et augmente leur révision.
+
+Validation locale réussie sur données fictives avec PostgreSQL 17.12,
+PostgREST 14.1, Chromium 143 et Auth simulée. Build Next.js avec typage et
+ESLint ciblé réussis. Depuis saas, deux scénarios intégrés réussis avec
+`node validation/j15/run.mjs` et les options suivantes, séparément.
+
+- `--assignments` couvre les deux types de fiches, clavier, filtres,
+  pagination, thèmes et largeurs 320/800/1280, RLS A/B, autorisations,
+  refus anonymes et directs, concurrence HTTP (200 et 409), révocation,
+  historique et plafonds utilisateur, entreprise et site.
+- `--permissions` confirme les contrôles de rôles et de révocation J16-3.
+
+Deux sélecteurs Playwright précisés pendant la mise au point. Le parcours
+reste limité au banc local avec preuve serveur. Migration hébergée,
+configuration d’admission et authentification réelle restent à valider.

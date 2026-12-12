@@ -45,11 +45,12 @@ async function run(db) {
   const dir = "../../supabase/migrations/";
   for (const file of (await readdir(dir))
     .sort()
-    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018|019).*\.sql$/.test(f)))
+    .filter((f) => /^(00[1-9]|011|012|013|014|015|016|017|018|019|020).*\.sql$/.test(f)))
     await db.exec(await readFile(dir + file, "utf8"));
+  const assignments = process.argv.includes("--assignments");
   const permissions = process.argv.includes("--permissions");
   const invitations = process.argv.includes("--invitations");
-  const invitationProof = (invitations || permissions) ? secret() : "";
+  const invitationProof = (invitations || permissions || assignments) ? secret() : "";
   if (invitationProof) await sql`insert into daxenvo_invitations.admission_key(digest) values(sha256(convert_to(${invitationProof},'UTF8')))`;
   const customization = process.argv.includes("--customization");
   const writer = customization ? secret() : "";
@@ -147,7 +148,10 @@ async function run(db) {
       },
     );
     await ready(origin + "/connexion", next);
-    if (permissions) {
+    if (assignments) {
+      const { setup } = await import("./setup.mjs");
+      await setup(sql, accounts, origin, await import("../j16/assignments.mjs"));
+    } else if (permissions) {
       const suite = await import("../j16/permissions.mjs");
       const { setup } = await import("./setup.mjs");
       await setup(sql, accounts, origin, suite);

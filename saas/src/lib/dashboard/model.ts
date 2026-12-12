@@ -81,6 +81,7 @@ export const dateLabel = (value: string) =>
 export const listSchema = z
   .array(
     z.object({
+      responsible: z.uuid().nullable().optional(),
       key: z.string(),
       id: z.uuid(),
       request_id: z.uuid().nullable(),
